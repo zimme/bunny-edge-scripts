@@ -71,6 +71,10 @@ one recorded in the test repository and the settings below.
 | Build command           | `deno task build`       |
 | Entry file              | `generated/script.ts`   |
 
+In the Bunny dashboard, open the Standalone script's linked test Pull Zone and
+enable **WebSockets** under **General** before starting the connector.
+[Bunny WebSocket setup](https://bunny.net/docs/scripting/websockets#enabling-websockets)
+
 Set `TUNNEL_PROBE_HOSTNAME` as a Bunny Environment Variable using the assigned
 hostname only, without scheme, port, or path. Use this same public hostname in
 both client URLs below. In Bunny Environment Secrets, set two fresh independent
@@ -132,7 +136,9 @@ prepared repository. Never reuse DDNS or production credentials.
    after rotation. An earlier registration change is evidence of a reconnect;
    record its time separately. Press Ctrl-C by the overall deadline. After 30
    seconds, send one final authenticated viewer request with the connector off
-   and expect a probe-generated `503`.
+   and expect a probe-generated `503`. A `503` from the last registered instance
+   confirms that instance no longer has the connector. If the request reaches a
+   different instance, record cleanup as unobserved.
 
 A `200` with 32 bytes and matching instance and session IDs demonstrates hosted
 echo for that sampled request. A probe-generated `503` saying
@@ -167,7 +173,8 @@ Teardown status:
 
 The user stops all connectors, removes the temporary script and its secrets or
 disables its deployment and removes the secrets, and removes the Bunny
-integration's access and deployment credentials for the test repository. Clear
-the client credentials from the private environment. Confirm the temporary
+integration's access and deployment credentials for the test repository. If the
+linked Pull Zone remains, disable WebSockets there if enabled for this test.
+Clear the client credentials from the private environment. Confirm the temporary
 endpoint no longer serves the probe. Retain the sanitized results and source
 commit for comparison.
