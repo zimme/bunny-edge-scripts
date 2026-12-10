@@ -29,12 +29,12 @@ whose public IP address can change.
 
 ## Experiments
 
-The unpublished [HTTP/WebSocket rendezvous probe](experiments/http-ws-tunnel)
-tests connector registration and fixed binary exchanges within one isolate. It
-is separate from DDNS and is not a deployable reverse tunnel. Reliable
-cross-isolate routing on Bunny remains unproven; local tests do not establish
-hosted feasibility. Run `deno task experiment:tunnel` inside the development
-container to check the experiment.
+The unpublished [WebSocket rendezvous probe](experiments/http-ws-tunnel)
+exercises an authenticated echo challenge. Hosted routing between requests and
+the connected instance remains unverified. Run `deno task experiment:tunnel`
+inside the development container for local checks. Use the
+[probe AI setup runbook](experiments/http-ws-tunnel/AI_SETUP.md) to prepare a
+separate test repository for Bunny Git integration.
 
 ## DDNS Setup
 

@@ -1,16 +1,15 @@
 # HTTP/WebSocket Rendezvous Probe (Experiment)
 
-This directory is an unpublished local experiment, not a supported product or
-deployment. Its milestone tests whether one Bunny Edge Script isolate can
+This unpublished experiment tests whether one Bunny Edge Script instance can
 rendezvous a probe request with a connected local connector over WebSocket. The
-probe returns the connector's echoed bytes; it is not an HTTP proxy to a local
-origin.
+only payload is an echo challenge. For a separate, temporary hosted test
+repository, follow the [probe AI setup runbook](AI_SETUP.md).
 
 Keep this experiment outside the DDNS workspace, package/version/release and
 publishing flows. Do not add a registry package name, attach it to the root Deno
 workspace, or imply production routing. The root `deno.json` adds only a
-validation aggregator; the experiment is not a workspace member, and no package
-metadata or lockfile changes are required.
+validation aggregator. The experiment has its own lockfile for the SDK used by
+the standalone entrypoint.
 
 ## Shape
 
@@ -75,10 +74,9 @@ establish that two requests reach the same instance.
 ## Local commands
 
 Run repository validation in the Docker Compose development container. The root
-`experiment:tunnel` task aggregates experiment type checks, lint, and tests. Its
-`check` task checks types for the Bunny adapter in `edge/bunny.ts`. There is no
-`edge` task and no deployment task. Existing DDNS and generator package tasks
-are unchanged; this experiment is not a published package.
+`experiment:tunnel` task aggregates experiment type checks, lint, and tests. The
+experiment's `build` task assembles the Bunny artifact from `edge/standalone.ts`
+locally. Live deployment requires the human checkpoint in the setup runbook.
 
 ```sh
 docker compose -f .devcontainer/compose.yaml exec --user vscode development deno task experiment:tunnel
@@ -95,9 +93,7 @@ docker compose -f .devcontainer/compose.yaml exec --user vscode development deno
 ```
 
 An authenticated viewer `GET /__probe` can be issued to `http://127.0.0.1:8787`
-with `TUNNEL_PROBE_VIEWER_TOKEN` supplied privately to the caller. These local
-commands do not deploy or connect to a cloud environment. Do not publish or
-deploy this experiment.
+with `TUNNEL_PROBE_VIEWER_TOKEN` supplied privately to the caller.
 
 ## Boundaries and open questions
 

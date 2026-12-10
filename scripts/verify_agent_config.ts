@@ -6,6 +6,7 @@ const expectedSkills = [
   "change-deployment",
   "change-security-configuration",
   "setup-bunny-ddns",
+  "setup-bunny-probe",
 ];
 
 const imports = new Map([

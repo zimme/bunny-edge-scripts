@@ -17,8 +17,9 @@ limited shared secret; Bunny API keys remain in the Edge Script environment.
 The unpublished `experiments/http-ws-tunnel/` directory contains an isolated
 WebSocket rendezvous probe. Keep it outside DDNS package releases and generator
 output. Its instance-local routing is not a hosted affinity guarantee. Use
-`deno task experiment:tunnel` for its local checks; do not deploy hosted probes
-without explicit authorization.
+`deno task experiment:tunnel` for its local checks. Use `setup-bunny-probe` to
+prepare a separate hosted test repository and stop at the human deployment
+checkpoint in [the probe runbook](experiments/http-ws-tunnel/AI_SETUP.md).
 
 ## Execution environment
 

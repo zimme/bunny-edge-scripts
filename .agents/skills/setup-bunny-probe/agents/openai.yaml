@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set Up Bunny Rendezvous Probe"
+  short_description: "Prepare a temporary Bunny WebSocket echo probe"
+  default_prompt: "Use $setup-bunny-probe to prepare and validate a separate Bunny rendezvous probe test repository."

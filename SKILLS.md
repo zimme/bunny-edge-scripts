@@ -16,6 +16,8 @@ focused workflow and OpenAI interface metadata used by compatible coding agents.
   authorization, scoping, secrets, and transport trust.
 - `setup-bunny-ddns`: create, validate, and hand off a secure personal Bunny
   DDNS deployment repository.
+- `setup-bunny-probe`: prepare a temporary Bunny WebSocket rendezvous probe
+  repository and hand off the hosted test.
 
 Load only the skill relevant to the current task. Validate the catalog and its
 Claude, Gemini, and Copilot compatibility shims with the repository's Deno
