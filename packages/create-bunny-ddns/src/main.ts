@@ -77,7 +77,7 @@ Safest setup (recommended):
   5. Use build command: deno task build
   6. Use entry file: generated/script.ts
   7. Under Env Configuration, add these Environment Secrets:
-     BUNNY_API_KEY=<your Bunny account API key>
+     BUNNY_API_KEY=<your runtime DNS key>
      DDNS_CLIENTS=<private credential JSON for ${options.ddnsUsername}; see README.md>
   8. Add these Environment Variables:${scopeVariables}
 ${scopeWarning}
@@ -87,7 +87,7 @@ Optional private-terminal provisioning:
   2. Open a separate local terminal that is not controlled or recorded by AI.
   3. Generate and save a strong DDNS secret in your password manager.
   4. Run: cd ${directory} && deno task provision
-  5. Enter both credentials only into that command's hidden prompts.
+  5. Enter the provisioning key, runtime DNS key and DDNS secret only into that command's hidden prompts.
   6. Paste only its SAFE AI HANDOFF block into the AI task, then wait for the
      remaining Git integration guidance.
 

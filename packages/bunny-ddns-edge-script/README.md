@@ -111,10 +111,10 @@ integration keeps them out of GitHub.
 
 ### Secrets
 
-| Name            | Required | Description                                                                                                  |
-| --------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `BUNNY_API_KEY` | Yes      | Bunny account API key used to discover zones and mutate records. `BUNNY_ACCESS_KEY` is accepted as an alias. |
-| `DDNS_CLIENTS`  | Yes      | Non-empty JSON array of named clients, their authentication secrets, and hostname or zone policy.            |
+| Name            | Required | Description                                                                                       |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `BUNNY_API_KEY` | Yes      | Bunny API key for reading zones and changing records. `BUNNY_ACCESS_KEY` is accepted as an alias. |
+| `DDNS_CLIENTS`  | Yes      | Non-empty JSON array of named clients, their authentication secrets, and hostname or zone policy. |
 
 ### Individual Client Credentials
 
@@ -177,6 +177,32 @@ the array. Changes take effect when the updated configuration is loaded;
 existing DNS records remain. To revoke every client, disable the deployment: an
 empty array is invalid. Never put client JSON containing real secrets in
 committed files, GitHub settings, logs, or agent-controlled terminals.
+
+### Use a key scoped to selected DNS zones
+
+To use a [scoped Bunny API key](https://bunny.net/docs/account/scoped-api-keys),
+set `DDNS_ZONE_IDS` as a Bunny Environment Variable, for example `12345,67890`.
+Grant `DnsZone.Update` only for those selected zones. Store the key in the
+`BUNNY_API_KEY` Environment Secret. The dashboard or provisioning account key is
+separate from this runtime key.
+
+The runtime fetches the configured zones by ID and never lists the account's
+zones in this mode. Provide 1 to 25 distinct positive integer IDs. Omit the
+variable entirely to keep the existing account-wide discovery behavior; a blank
+or invalid value fails startup. If any configured zone cannot be fetched,
+requests return `911` without attempting DNS changes or falling back to
+discovery. Zone lookups share the request's Bunny subrequest budget.
+
+List every zone you intend to manage, including any more-specific child zone
+that should receive updates instead of a configured parent. The runtime can only
+choose the longest matching zone among the IDs you provide; it cannot discover
+omitted child zones. Keep host and zone authorization narrow: `DDNS_ZONE_IDS`
+selects which zones to look up but does not replace the global or per-client
+policy.
+
+When migrating, set the IDs and verify an update for each intended zone with the
+existing key first. Then replace only the runtime secret with the scoped key and
+verify again.
 
 ### Authorization
 

@@ -13,9 +13,9 @@ the others.
 
 ### Edge Scripts
 
-| Package                                                            | Purpose                                                                                                                                | Registry                                                                                                                 |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [`@zimme/bunny-ddns-edge-script`](packages/bunny-ddns-edge-script) | A secure DynDNS-compatible API for Bunny DNS. DDNS clients use a limited shared secret while the Bunny account API key stays in Bunny. | [JSR](https://jsr.io/@zimme/bunny-ddns-edge-script) / [npm](https://www.npmjs.com/package/@zimme/bunny-ddns-edge-script) |
+| Package                                                            | Purpose                                                                                                                        | Registry                                                                                                                 |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| [`@zimme/bunny-ddns-edge-script`](packages/bunny-ddns-edge-script) | A secure DynDNS-compatible API for Bunny DNS. DDNS clients use a limited shared secret while the Bunny API key stays in Bunny. | [JSR](https://jsr.io/@zimme/bunny-ddns-edge-script) / [npm](https://www.npmjs.com/package/@zimme/bunny-ddns-edge-script) |
 
 ### Tools
 
@@ -85,7 +85,10 @@ npm init @zimme/bunny-ddns
 
 ## Security Model
 
-- The Bunny account API key remains a Bunny Environment Secret.
+- The Bunny API key remains a Bunny Environment Secret. Use
+  [explicit zone IDs](packages/bunny-ddns-edge-script#use-a-key-scoped-to-selected-dns-zones)
+  to support a runtime key scoped to selected zones without account-wide
+  discovery.
 - `DDNS_CLIENTS` gives every client its own username, long random secrets, and
   hostname or zone scope; global authorization remains an upper bound.
 - HTTPS and HTTP Basic Auth are required by default.

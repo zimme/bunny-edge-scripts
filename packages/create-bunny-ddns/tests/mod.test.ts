@@ -253,6 +253,7 @@ Deno.test("Bunny provisioning creates a script and configures secrets", async ()
 
   const result = await provisionBunnyEdgeScript({
     apiKey: "account-key",
+    runtimeApiKey: "runtime-key",
     scriptName: " home-ddns ",
     ddnsSharedSecret: DDNS_SECRET,
     ddnsUsername: " inadyn ",
@@ -336,7 +337,7 @@ Deno.test("Bunny provisioning creates a script and configures secrets", async ()
     },
     {
       url: "https://api.bunny.net/compute/script/42/secrets",
-      body: { Name: "BUNNY_API_KEY", Secret: "account-key" },
+      body: { Name: "BUNNY_API_KEY", Secret: "runtime-key" },
     },
   ];
   for (const [index, expected] of expectedWrites.entries()) {
@@ -368,6 +369,7 @@ Deno.test("Bunny provisioning refuses to overwrite an existing script", async ()
   try {
     await provisionBunnyEdgeScript({
       apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
       scriptName: "home-ddns",
       ddnsSharedSecret: DDNS_SECRET,
       ddnsUsername: "inadyn",
@@ -410,6 +412,7 @@ Deno.test("Bunny provisioning checks every collision page", async () => {
   try {
     await provisionBunnyEdgeScript({
       apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
       scriptName: "home-ddns",
       ddnsSharedSecret: DDNS_SECRET,
       ddnsUsername: "inadyn",
@@ -444,6 +447,7 @@ Deno.test("Bunny provisioning requires explicit account-wide authority", async (
       await provisionBunnyEdgeScript(
         {
           apiKey: "account-key",
+          runtimeApiKey: "runtime-key",
           scriptName: "home-ddns",
           ddnsSharedSecret: DDNS_SECRET,
           ddnsUsername: "inadyn",
@@ -489,6 +493,7 @@ Deno.test("Bunny provisioning accepts explicit account-wide authority", async ()
 
   await provisionBunnyEdgeScript({
     apiKey: "account-key",
+    runtimeApiKey: "runtime-key",
     scriptName: "home-ddns",
     ddnsSharedSecret: DDNS_SECRET,
     ddnsUsername: "inadyn",
@@ -512,6 +517,9 @@ Deno.test("Bunny provisioning accepts explicit account-wide authority", async ()
 Deno.test("Bunny provisioning validates inputs before API access", async () => {
   const invalidOptions = [
     { apiKey: "a".repeat(4097) },
+    { runtimeApiKey: "account-key" },
+    { runtimeApiKey: "" },
+    { zoneIds: "1,1" },
     { scriptName: "   " },
     { ddnsSharedSecret: "too-short" },
     { ddnsSharedSecret: `${"a".repeat(31)}\n` },
@@ -533,6 +541,7 @@ Deno.test("Bunny provisioning validates inputs before API access", async () => {
       await provisionBunnyEdgeScript(
         {
           apiKey: "account-key",
+          runtimeApiKey: "runtime-key",
           scriptName: "home-ddns",
           ddnsSharedSecret: DDNS_SECRET,
           ddnsUsername: "inadyn",
@@ -596,6 +605,7 @@ Deno.test("Bunny provisioning deletes a partially configured script", async () =
   try {
     await provisionBunnyEdgeScript({
       apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
       scriptName: "home-ddns",
       ddnsSharedSecret: DDNS_SECRET,
       ddnsUsername: "inadyn",
@@ -652,6 +662,7 @@ Deno.test("Bunny provisioning reports failed cleanup without secrets", async () 
   try {
     await provisionBunnyEdgeScript({
       apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
       scriptName: "home-ddns",
       ddnsSharedSecret: DDNS_SECRET,
       ddnsUsername: "inadyn",
@@ -678,6 +689,7 @@ Deno.test("private-terminal provisioning never prints credentials", async () => 
   const prompts: string[] = [];
   const secrets = [
     "account-key",
+    "runtime-key",
     "a-strong-ddns-secret-from-a-password-manager",
     "a-strong-ddns-secret-from-a-password-manager",
   ];
@@ -741,6 +753,7 @@ Deno.test("private-terminal provisioning never prints credentials", async () => 
   for (
     const secret of [
       "account-key",
+      "runtime-key",
       "a-strong-ddns-secret-from-a-password-manager",
     ]
   ) {
@@ -840,6 +853,7 @@ Deno.test("provisioning requires the private-terminal acknowledgement", async ()
 Deno.test("provisioning rejects mismatched DDNS secret confirmation", async () => {
   const secrets = [
     "account-key",
+    "runtime-key",
     "a-strong-ddns-secret-from-a-password-manager",
     "a-different-strong-ddns-secret-value",
   ];
@@ -892,6 +906,7 @@ Deno.test("Bunny API errors do not echo response bodies or secrets", async () =>
   try {
     await provisionBunnyEdgeScript({
       apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
       scriptName: "home-ddns",
       ddnsSharedSecret: DDNS_SECRET,
       ddnsUsername: "inadyn",
@@ -930,7 +945,7 @@ Deno.test("scaffold CLI prints credential-safe Bunny handoff", async () => {
       "No credentials were requested or accessed",
       "Safest setup (recommended)",
       "Deploy and edit with GitHub",
-      "BUNNY_API_KEY=<your Bunny account API key>",
+      "BUNNY_API_KEY=<your runtime DNS key>",
       "DDNS_CLIENTS=<private credential JSON for inadyn; see README.md>",
       "DDNS_ALLOW_ALL_HOSTS=false",
       "generated configuration intentionally fails closed",
@@ -966,6 +981,8 @@ Deno.test("provisioned client credentials load in the runtime for every supporte
     await provisionBunnyEdgeScript(
       {
         apiKey: crypto.randomUUID(),
+        zoneIds: "1,2",
+        runtimeApiKey: "runtime-key",
         scriptName: "scoped-test",
         ddnsUsername: "router",
         ddnsSharedSecret: secret,
@@ -987,6 +1004,9 @@ Deno.test("provisioned client credentials load in the runtime for every supporte
       }) as typeof fetch,
     );
     const config = readBunnyDdnsConfigFromEnv({ get: (name) => values[name] });
+    if (config.zoneIds?.join(",") !== "1,2") {
+      throw new Error("Provisioning lost the selected zone IDs.");
+    }
     const initial = config.clients[0];
     if (
       initial.username !== "router" || initial.sharedSecrets[0] !== secret ||

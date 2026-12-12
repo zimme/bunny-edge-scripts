@@ -1,4 +1,8 @@
-import { createProbeGateway, type Platform } from "../edge/gateway.ts";
+import {
+  createProbeGateway,
+  type Platform,
+  readConfig,
+} from "../edge/gateway.ts";
 import { connectProbe, runConnector } from "../connector/client.ts";
 import { parseArgs } from "../connector/main.ts";
 import {
@@ -13,6 +17,18 @@ import {
 function assert(value: unknown, message = "Assertion failed"): asserts value {
   if (!value) throw new Error(message);
 }
+
+Deno.test("probe reads only its hostname and two role tokens", () => {
+  const names = new Set<string>();
+  readConfig((name) => {
+    names.add(name);
+    return undefined;
+  });
+  assert(names.size === 3);
+  assert(names.has("TUNNEL_PROBE_HOSTNAME"));
+  assert(names.has("TUNNEL_PROBE_CONNECTOR_TOKEN"));
+  assert(names.has("TUNNEL_PROBE_VIEWER_TOKEN"));
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
