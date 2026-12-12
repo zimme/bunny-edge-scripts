@@ -137,7 +137,7 @@ If the user chooses optional provisioning, instruct them to:
 3. Open an ordinary local terminal that is not controlled, recorded, streamed,
    or shared by AI.
 4. Run `deno task provision` in the generated repository.
-5. Enter the Bunny account API key and saved DDNS secret only into its hidden
+5. Enter the provisioning key, runtime DNS key and DDNS secret at the hidden
    prompts.
 6. Wait for the command to exit.
 7. Return only the text between `BEGIN SAFE AI HANDOFF` and

@@ -8,6 +8,8 @@ const EDGE_SCRIPT_PAGE_SIZE = 1000;
 
 export interface BunnyProvisionOptions {
   apiKey: string;
+  runtimeApiKey: string;
+  zoneIds?: string;
   scriptName: string;
   ddnsSharedSecret: string;
   ddnsUsername: string;
@@ -38,6 +40,8 @@ interface EdgeScriptList {
 
 interface ValidatedProvisionOptions {
   apiKey: string;
+  runtimeApiKey: string;
+  zoneIds?: string;
   scriptName: string;
   ddnsSharedSecret: string;
   ddnsUsername: string;
@@ -83,6 +87,9 @@ export async function provisionBunnyEdgeScript(
         String(validated.allowAllHosts),
       ],
     ];
+    if (validated.zoneIds !== undefined) {
+      variables.push(["DDNS_ZONE_IDS", validated.zoneIds]);
+    }
     if (validated.allowedHosts) {
       variables.push(["DDNS_ALLOWED_HOSTS", validated.allowedHosts]);
     }
@@ -113,7 +120,7 @@ export async function provisionBunnyEdgeScript(
     await upsertSecret(
       script.Id,
       "BUNNY_API_KEY",
-      validated.apiKey,
+      validated.runtimeApiKey,
       validated.apiKey,
       fetcher,
     );
@@ -150,6 +157,26 @@ function validateProvisionOptions(
     throw new Error(
       `The Bunny API key must be 1 to ${MAX_SECRET_LENGTH} characters.`,
     );
+  }
+
+  const runtimeApiKey = options.runtimeApiKey?.trim();
+  if (
+    !runtimeApiKey || runtimeApiKey === apiKey ||
+    runtimeApiKey.length > MAX_SECRET_LENGTH
+  ) {
+    throw new Error("A separate runtime DNS API key is required.");
+  }
+  const zoneIds = options.zoneIds;
+  if (zoneIds !== undefined) {
+    const ids = zoneIds.split(",");
+    if (
+      ids.length > 25 || new Set(ids).size !== ids.length ||
+      ids.some((id) =>
+        !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))
+      )
+    ) {
+      throw new Error("Invalid DDNS zone IDs.");
+    }
   }
 
   if (typeof options.scriptName !== "string") {
@@ -215,6 +242,8 @@ function validateProvisionOptions(
 
   return {
     apiKey,
+    runtimeApiKey,
+    zoneIds,
     scriptName,
     ddnsSharedSecret: options.ddnsSharedSecret,
     ddnsUsername,

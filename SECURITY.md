@@ -16,12 +16,12 @@ issue.
 
 ## Threat Model
 
-The intended deployment keeps the Bunny account API key inside Bunny Edge
-Scripting as a secret. `DDNS_CLIENTS` assigns every client its own Basic Auth
-username, secrets, and hostname or zone policy. Requests must pass both the
-global and client policy. A client allow list cannot override a global deny rule
-or broaden the global scope. Each credential identifies a named client; it is
-not bound to particular hardware.
+The intended deployment keeps the Bunny API key inside Bunny Edge Scripting as a
+secret. `DDNS_CLIENTS` assigns every client its own Basic Auth username,
+secrets, and hostname or zone policy. Requests must pass both the global and
+client policy. A client allow list cannot override a global deny rule or broaden
+the global scope. Each credential identifies a named client; it is not bound to
+particular hardware.
 
 ### Agent-Assisted Setup
 
@@ -50,6 +50,12 @@ form an intersection. Deny rules always win. With no allow list, account-wide
 access requires the explicit `DDNS_ALLOW_ALL_HOSTS=true` acknowledgement and a
 client with `allowAllHosts=true`. Client `allowAllHosts` cannot be combined with
 non-empty client allow lists, and neither acknowledgement overrides deny rules.
+
+Use `DDNS_ZONE_IDS` with a runtime Bunny API key restricted to `DnsZone.Update`
+on those selected zones to avoid granting the runtime account-wide discovery.
+This narrows the API credential, not the client authorization rules. Include any
+more-specific zones the deployment should target and keep explicit hostname and
+zone policies; omitted zones cannot be discovered in this mode.
 
 ### Individual Client Credentials
 

@@ -312,6 +312,8 @@ export type MultiRecordMode = "reject" | "update-all";
 export type RuntimeConfig = {
   apiBaseUrl: string;
   bunnyApiKey: string;
+  /** Bunny DNS zone IDs; omit to discover zones account-wide. */
+  zoneIds?: number[];
   clients: DdnsClientConfig[];
   allowedHosts: string[];
   deniedHosts: string[];

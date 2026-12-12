@@ -15,6 +15,8 @@ export interface PrivateTerminalProvisionOptions {
   allowedHosts: string;
   /** Comma-separated DNS zones the DDNS client may update. */
   allowedZones: string;
+  /** Comma-separated numeric IDs of the selected runtime DNS zones. */
+  zoneIds?: string;
   /** Explicitly grants account-wide DDNS authority when no allow-list is set. */
   allowAllHosts?: boolean;
 }
@@ -60,8 +62,8 @@ export async function provisionFromPrivateTerminal(
     "SECURITY HANDOFF\n\n" +
       "Run this command only in a separate local terminal that is not " +
       "controlled, observed, recorded, or shared with an AI agent.\n" +
-      "The Bunny account API key has full account access. Both upcoming " +
-      "credential prompts are hidden and neither value will be printed.\n\n",
+      "Use separate provisioning and runtime DNS keys. All " +
+      "credential prompts are hidden and no value will be printed.\n\n",
   );
   const acknowledgement = io.readAcknowledgement(
     `Type "${PRIVATE_TERMINAL_ACKNOWLEDGEMENT}" to continue: `,
@@ -70,11 +72,12 @@ export async function provisionFromPrivateTerminal(
     throw new Error("Private-terminal acknowledgement was not provided.");
   }
 
-  const apiKey = (await io.readSecret("Bunny account API key: ")).trim();
+  const apiKey = (await io.readSecret("Edge Script provisioning key: ")).trim();
   if (!apiKey) {
-    throw new Error("A Bunny account API key is required.");
+    throw new Error("An Edge Script provisioning key is required.");
   }
 
+  const runtimeApiKey = await io.readSecret("Runtime DNS key: ");
   const ddnsSharedSecret = await io.readSecret(
     "Initial DDNS client secret from your password manager: ",
   );
@@ -88,6 +91,7 @@ export async function provisionFromPrivateTerminal(
   const result = await provisionBunnyEdgeScript({
     ...options,
     apiKey,
+    runtimeApiKey,
     ddnsSharedSecret,
   }, fetcher);
   io.write(

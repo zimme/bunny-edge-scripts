@@ -171,7 +171,8 @@ only by the user:
 2. End every AI session that can access, record, or stream the terminal.
 3. Open a separate private terminal.
 4. Run `deno task provision`.
-5. Enter the Bunny account API key and DDNS secret only into its hidden prompts.
+5. Enter the provisioning key, runtime DNS key and DDNS secret at the hidden
+   prompts.
 6. After the command exits, return only its marked `SAFE AI HANDOFF` block to an
    agent.
 
@@ -194,6 +195,12 @@ Give an agent working from the source repository:
 
 The canonical cross-agent workflow is
 [`AI_SETUP.md`](https://github.com/zimme/bunny-edge-scripts/blob/main/AI_SETUP.md).
+
+For selected DNS zones, set `zoneIds` in the generated provisioning script to the
+comma-separated numeric IDs without spaces. Grant `DnsZone.Update` only there.
+The provisioning key needs `EdgeScript.Create`, `EdgeScript.Update` and
+`EdgeScript.Delete` across scripts for collision checks, creation, configuration
+and cleanup on failure. Keep the script deploy key separate for routine uploads.
 
 ## License
 

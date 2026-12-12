@@ -9,6 +9,7 @@ const DEFAULT_TTL_SECONDS = 900;
 const DEFAULT_MAX_HOSTNAMES = 25;
 const DEFAULT_MAX_MUTATIONS = 40;
 const MAX_ZONE_PAGES = 10;
+const MAX_CONFIGURED_ZONE_IDS = 25;
 const BUNNY_SUBREQUEST_LIMIT = 50;
 const MIN_SHARED_SECRET_LENGTH = 32;
 const MAX_SHARED_SECRET_LENGTH = 256;
@@ -83,6 +84,7 @@ const DEFAULT_MANAGED_COMMENT = "Managed by bunny-ddns-edge-script";
  * @typedef {object} RuntimeConfig
  * @property {string} apiBaseUrl
  * @property {string} bunnyApiKey
+ * @property {number[]} [zoneIds] Bunny DNS zone IDs; omit to discover zones account-wide.
  * @property {DdnsClientConfig[]} clients
  * @property {string[]} allowedHosts
  * @property {string[]} deniedHosts
@@ -224,6 +226,7 @@ export function readConfigFromEnv(env) {
       allowInsecureHttp,
     ),
     bunnyApiKey,
+    zoneIds: parseZoneIds(env.get("DDNS_ZONE_IDS")),
     clients: parseClients(rawClients),
     allowedHosts: parseList(env.get("DDNS_ALLOWED_HOSTS")),
     deniedHosts: parseList(env.get("DDNS_DENIED_HOSTS")),
@@ -271,6 +274,7 @@ function normalizeRuntimeConfig(config) {
   }
   const normalized = {
     ...config,
+    zoneIds: normalizeZoneIds(config.zoneIds),
     clients: normalizeClients(config.clients),
     allowedHosts: normalizePatterns(config.allowedHosts, "allowedHosts"),
     deniedHosts: normalizePatterns(config.deniedHosts, "deniedHosts"),
@@ -280,6 +284,41 @@ function normalizeRuntimeConfig(config) {
 
   validateRuntimeConfig(normalized);
   return normalized;
+}
+
+/**
+ * @param {string | undefined} value
+ * @returns {number[] | undefined}
+ */
+function parseZoneIds(value) {
+  if (value === undefined) {
+    return undefined;
+  }
+  return value.split(",").map((part) => {
+    const id = part.trim();
+    return /^[1-9][0-9]*$/.test(id) ? Number(id) : NaN;
+  });
+}
+
+/**
+ * @param {number[] | undefined} zoneIds
+ * @returns {number[] | undefined}
+ */
+function normalizeZoneIds(zoneIds) {
+  if (zoneIds === undefined) {
+    return undefined;
+  }
+  if (
+    !Array.isArray(zoneIds) || zoneIds.length === 0 ||
+    zoneIds.length > MAX_CONFIGURED_ZONE_IDS ||
+    [...zoneIds].some((id) => !Number.isSafeInteger(id) || id < 1) ||
+    new Set(zoneIds).size !== zoneIds.length
+  ) {
+    throw new Error(
+      `DDNS_ZONE_IDS must contain 1 to ${MAX_CONFIGURED_ZONE_IDS} distinct positive integer zone IDs; omit it to enable discovery.`,
+    );
+  }
+  return [...zoneIds];
 }
 
 /**
@@ -454,6 +493,26 @@ class BunnyDnsClient {
 
       page += 1;
     }
+  }
+
+  /**
+   * @param {number} id
+   * @param {SubrequestBudget} budget
+   * @returns {Promise<BunnyDnsZone>}
+   */
+  async getZone(id, budget) {
+    const url = new URL(`/dnszone/${id}`, this.#config.apiBaseUrl);
+    budget.consume();
+    const response = await this.#fetcher(url, {
+      headers: this.#apiHeaders(),
+    });
+    await assertBunnyResponse(response, `get DNS zone ${id}`);
+
+    const zone = await response.json();
+    if (!isBunnyDnsZone(zone) || zone.Id !== id) {
+      throw new Error("Bunny returned an invalid or unexpected DNS zone.");
+    }
+    return { Id: zone.Id, Domain: zone.Domain };
   }
 
   /**
@@ -744,7 +803,16 @@ async function routeRequest(request, config, client) {
   }
 
   const budget = new SubrequestBudget();
-  const zones = await client.listZones(budget);
+  /** @type {BunnyDnsZone[]} */
+  let zones;
+  if (config.zoneIds === undefined) {
+    zones = await client.listZones(budget);
+  } else {
+    zones = [];
+    for (const id of config.zoneIds) {
+      zones.push(await client.getZone(id, budget));
+    }
+  }
   const zoneCandidates = prepareZoneCandidates(zones);
   const selectedZones = new Map();
   for (const hostname of hostnames.values) {

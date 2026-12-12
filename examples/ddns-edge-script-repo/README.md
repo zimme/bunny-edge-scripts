@@ -61,6 +61,11 @@ Never commit secret JSON or pass it through an AI terminal. The old
 `DDNS_SHARED_SECRET`, `DDNS_SHARED_SECRETS`, and `DDNS_USERNAME` settings are
 unsupported and must be absent.
 
+To use a scoped runtime key, add the non-secret `DDNS_ZONE_IDS` variable and
+grant the key `DnsZone.Update` only for those zones. See the
+[scoped key setup guide](../../packages/bunny-ddns-edge-script#use-a-key-scoped-to-selected-dns-zones)
+before changing the runtime key.
+
 Authorization must include at least one of:
 
 - `DDNS_ALLOWED_HOSTS=<comma-separated-host-patterns>`

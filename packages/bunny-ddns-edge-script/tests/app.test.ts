@@ -123,6 +123,14 @@ function makeFetch(
       }));
     }
 
+    const zoneMatch = path.match(/^\/dnszone\/(\d+)$/);
+    if (method === "GET" && zoneMatch) {
+      const zone = zones.find((item) => item.Id === Number(zoneMatch[1]));
+      return Promise.resolve(
+        zone ? Response.json(zone) : new Response(null, { status: 404 }),
+      );
+    }
+
     const recordsMatch = path.match(/^\/dnszone\/(\d+)\/records$/);
     if (method === "GET" && recordsMatch) {
       const zone = zones.find((item) => item.Id === Number(recordsMatch[1]));
@@ -300,6 +308,44 @@ Deno.test("reads required and optional configuration from environment values", (
   assertEqual(parsed.maxHostnames, 5);
   assertEqual(parsed.maxMutations, 8);
   assertEqual(parsed.managedComment, "Managed by test");
+});
+
+Deno.test("parses explicit zone IDs and rejects invalid configured values", () => {
+  const values = new Map([
+    ["BUNNY_API_KEY", "account-api-key"],
+    ["DDNS_CLIENTS", encodedClients()],
+    ["DDNS_ALLOWED_HOSTS", "home.example.com"],
+  ]);
+  const env = { get: (name: string) => values.get(name) };
+
+  assertEqual(readConfigFromEnv(env).zoneIds, undefined);
+  values.set("DDNS_ZONE_IDS", "12, 34");
+  assertDeepEqual(readConfigFromEnv(env).zoneIds, [12, 34]);
+
+  for (
+    const invalid of [
+      "",
+      " ",
+      "1,",
+      "1,,2",
+      "1,1",
+      "0",
+      "-1",
+      "1e2",
+      "1.5",
+      "9007199254740992",
+      Array.from({ length: 26 }, (_, index) => String(index + 1)).join(","),
+    ]
+  ) {
+    values.set("DDNS_ZONE_IDS", invalid);
+    assertThrows(() => readConfigFromEnv(env));
+  }
+});
+
+Deno.test("rejects malformed zone IDs in programmatic configuration", () => {
+  for (const zoneIds of [[], [1, 1], [0], [1.5], Array<number>(1)]) {
+    assertThrows(() => createHandler({ config: config({ zoneIds }) }));
+  }
 });
 
 Deno.test("requires Bunny API and DDNS secrets in configuration", () => {
@@ -640,6 +686,130 @@ Deno.test("uses the longest matching Bunny DNS zone", async () => {
   assertEqual(await response.text(), "good 203.0.113.9\n");
   assertEqual(zones[0].Records?.[0].Value, "203.0.113.1");
   assertEqual(zones[1].Records?.[0].Value, "203.0.113.9");
+});
+
+Deno.test("only uses configured zones by ID and preserves longest-zone matching", async () => {
+  const zones: BunnyDnsZone[] = [
+    { Id: 1, Domain: "example.com" },
+    {
+      Id: 2,
+      Domain: "home.example.com",
+      Records: [{
+        Id: 201,
+        Type: DNS_RECORD_TYPE_A,
+        Value: "203.0.113.2",
+        Name: "",
+      }],
+    },
+    { Id: 3, Domain: "other.example" },
+  ];
+  const events: Array<{ method: string; path: string }> = [];
+  const handler = createHandler({
+    config: config({ zoneIds: [1, 2] }),
+    fetcher: makeFetch(zones, events),
+  });
+
+  const response = await handler(
+    makeRequest(
+      "/nic/update?hostname=home.example.com,new.example.com,other.example&myip=203.0.113.9",
+    ),
+  );
+
+  assertEqual(
+    await response.text(),
+    "good 203.0.113.9\ngood 203.0.113.9\nnohost\n",
+  );
+  assertDeepEqual(events.map(({ method, path }) => [method, path]), [
+    ["GET", "/dnszone/1"],
+    ["GET", "/dnszone/2"],
+    ["GET", "/dnszone/2/records"],
+    ["GET", "/dnszone/1/records"],
+    ["POST", "/dnszone/2/records/201"],
+    ["PUT", "/dnszone/1/records"],
+  ]);
+});
+
+Deno.test("an explicit zone ID does not override client or global denies", async () => {
+  const events: Array<{ method: string; path: string }> = [];
+  const handler = createHandler({
+    config: config({
+      zoneIds: [1],
+      deniedHosts: ["global.example.com"],
+      clients: [{
+        ...config().clients[0],
+        deniedHosts: ["client.example.com"],
+      }],
+    }),
+    fetcher: makeFetch([{ Id: 1, Domain: "example.com" }], events),
+  });
+
+  const response = await handler(
+    makeRequest(
+      "/nic/update?hostname=client.example.com,global.example.com&myip=203.0.113.9",
+    ),
+  );
+
+  assertEqual(await response.text(), "!yours\n!yours\n");
+  assertDeepEqual(events.map(({ method, path }) => [method, path]), [
+    ["GET", "/dnszone/1"],
+  ]);
+});
+
+Deno.test("a denied configured child zone cannot fall back to its parent", async () => {
+  const events: Array<{ method: string; path: string }> = [];
+  const handler = createHandler({
+    config: config({ zoneIds: [1, 2], deniedZones: ["home.example.com"] }),
+    fetcher: makeFetch([
+      { Id: 1, Domain: "example.com" },
+      { Id: 2, Domain: "home.example.com" },
+    ], events),
+  });
+
+  const response = await handler(
+    makeRequest("/nic/update?hostname=home.example.com&myip=203.0.113.9"),
+  );
+
+  assertEqual(await response.text(), "!yours\n");
+  assertDeepEqual(events.map(({ method, path }) => [method, path]), [
+    ["GET", "/dnszone/1"],
+    ["GET", "/dnszone/2"],
+  ]);
+});
+
+Deno.test("a failed or mismatched explicit zone lookup cannot fall back or write", async () => {
+  for (
+    const failure of [
+      () => new Response(null, { status: 403 }),
+      () => new Response(null, { status: 404 }),
+      () => Response.json({ Id: 3, Domain: "other.example" }),
+    ]
+  ) {
+    const events: Array<{ method: string; path: string }> = [];
+    const handler = createHandler({
+      config: config({ zoneIds: [1, 2] }),
+      fetcher(input, init) {
+        const path = new URL(input.toString()).pathname;
+        events.push({ method: init?.method ?? "GET", path });
+        return Promise.resolve(
+          path === "/dnszone/1"
+            ? Response.json({ Id: 1, Domain: "example.com" })
+            : failure(),
+        );
+      },
+    });
+
+    const response = await withConsoleErrorSilenced(() =>
+      handler(
+        makeRequest("/nic/update?hostname=home.example.com&myip=203.0.113.9"),
+      )
+    );
+
+    assertEqual(await response.text(), "911\n");
+    assertDeepEqual(events, [
+      { method: "GET", path: "/dnszone/1" },
+      { method: "GET", path: "/dnszone/2" },
+    ]);
+  }
 });
 
 Deno.test("returns nohost when auto-create is disabled and no record exists", async () => {

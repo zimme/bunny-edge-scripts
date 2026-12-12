@@ -158,6 +158,7 @@ function provisionTs(options: ScaffoldOptions): string {
   return `import { provisionFromPrivateTerminal } from "@zimme/create-bunny-ddns/provision";
 
 await provisionFromPrivateTerminal({
+  // For selected DNS zones, add zoneIds: "12345,67890", using your IDs.
   scriptName: ${JSON.stringify(options.projectName)},
   ddnsUsername: ${JSON.stringify(options.ddnsUsername)},
   allowedHosts: ${JSON.stringify(options.allowedHosts)},
@@ -191,6 +192,9 @@ BUNNY_API_KEY=
 # Initial client username: ${options.ddnsUsername}
 # Never save real client JSON in this repository.
 DDNS_CLIENTS=
+
+# Optional with a scoped Bunny runtime key: uncomment and list the DNS zone IDs.
+# DDNS_ZONE_IDS=12345,67890
 
 # Global authorization ceiling; client scope must also allow the update.
 DDNS_ALLOWED_HOSTS=${options.allowedHosts}
@@ -278,6 +282,8 @@ Add these Environment Secrets in Bunny Edge Scripting Env Configuration:
 
 Add these as Environment Variables:
 
+- Optional: \`DDNS_ZONE_IDS\` (comma-separated DNS zone IDs for a runtime key
+  with \`DnsZone.Update\` on those zones; omit to keep zone discovery)
 - Optional: \`DDNS_ALLOWED_HOSTS\`
 - Optional: \`DDNS_ALLOWED_ZONES\`
 - \`DDNS_ALLOW_ALL_HOSTS\` (keep \`false\` unless account-wide authority was
@@ -332,7 +338,7 @@ deno task provision
 \`\`\`
 
 The command requires an interactive private-terminal acknowledgement and asks
-for the Bunny API key and initial client secret with hidden input. It constructs
+for separate provisioning and DNS runtime keys and the initial client secret with hidden input. It constructs
 and stores \`DDNS_CLIENTS\` privately with the selected username and scope.
 It never prints or saves credentials or their JSON to files.
 An AI agent must not invoke this command, type into it, or observe its terminal.
