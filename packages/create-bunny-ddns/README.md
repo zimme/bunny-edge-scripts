@@ -196,9 +196,9 @@ Give an agent working from the source repository:
 The canonical cross-agent workflow is
 [`AI_SETUP.md`](https://github.com/zimme/bunny-edge-scripts/blob/main/AI_SETUP.md).
 
-For selected DNS zones, set `zoneIds` in the generated provisioning script to the
-comma-separated numeric IDs without spaces. Grant `DnsZone.Update` only there.
-The provisioning key needs `EdgeScript.Create`, `EdgeScript.Update` and
+For selected DNS zones, set `zoneIds` in the generated provisioning script to
+the comma-separated numeric IDs without spaces. Grant `DnsZone.Update` only
+there. The provisioning key needs `EdgeScript.Create`, `EdgeScript.Update` and
 `EdgeScript.Delete` across scripts for collision checks, creation, configuration
 and cleanup on failure. Keep the script deploy key separate for routine uploads.
 

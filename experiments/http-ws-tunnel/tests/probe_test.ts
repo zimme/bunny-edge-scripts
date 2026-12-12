@@ -1,4 +1,8 @@
-import { createProbeGateway, type Platform, readConfig } from "../edge/gateway.ts";
+import {
+  createProbeGateway,
+  type Platform,
+  readConfig,
+} from "../edge/gateway.ts";
 import { connectProbe, runConnector } from "../connector/client.ts";
 import { parseArgs } from "../connector/main.ts";
 import {
