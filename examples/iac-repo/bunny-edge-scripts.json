@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "repo": "zimme/my-bunny-edge-scripts",
+  "scripts": [
+    {
+      "name": "home-ddns",
+      "script_id": null,
+      "artifact": "ghcr.io/zimme/bunny-edge-scripts-ddns",
+      "version": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "variables": {
+        "DDNS_ALLOW_ALL_HOSTS": "false",
+        "DDNS_ALLOWED_HOSTS": "home.example.com",
+        "DDNS_ZONE_IDS": "123456"
+      }
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 import { parse as parseYaml } from "yaml";
 import {
-  defaultOptions,
-  scaffoldProject,
-} from "../packages/create-bunny-ddns/src/mod.ts";
+  defaultScaffoldOptions,
+  scaffoldIacRepo,
+} from "../packages/bunny-edge-scripts/src/scaffold.ts";
 
 const PINNED_USES_RE =
   /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*@[0-9a-f]{40}$/;
@@ -11,7 +11,7 @@ const SECRET_CONTEXT_RE = /\bsecrets\s*(?:\.|\[)|\btojson\s*\(\s*secrets\s*\)/i;
 
 const DEFAULT_WORKFLOW_DIRS = [
   ".github/workflows",
-  "examples/ddns-edge-script-repo/.github/workflows",
+  "examples/iac-repo/.github/workflows",
 ];
 
 const FIXTURE_DIR = "scripts/fixtures/workflows";
@@ -75,18 +75,16 @@ export async function checkWorkflowTargets(
 export async function checkGeneratedDeployWorkflow(): Promise<string[]> {
   const tempDir = await Deno.makeTempDir({ prefix: "bunny-workflow-check-" });
   try {
-    await scaffoldProject({
-      ...defaultOptions(),
+    await scaffoldIacRepo({
+      ...defaultScaffoldOptions(),
       directory: tempDir,
-      deployMode: "github-action",
-      installDependencies: false,
       force: true,
     });
     const content = await Deno.readTextFile(
-      `${tempDir}/.github/workflows/deploy.yml`,
+      `${tempDir}/.github/workflows/check.yml`,
     );
     return checkWorkflowContent(
-      "generated:.github/workflows/deploy.yml",
+      "generated:.github/workflows/check.yml",
       content,
     );
   } finally {
@@ -178,10 +176,16 @@ export function checkWorkflowContent(
     );
   }
 
+  checkPinnedUsesComments(filePath, content, violations);
+
   const jobs = doc.jobs;
   if (!isRecord(jobs) || Object.keys(jobs).length === 0) {
     violations.push(`${filePath}: missing jobs mapping`);
     return violations;
+  }
+
+  if (isPublishWorkflowPath(filePath)) {
+    checkPublishWorkflowInvariants(filePath, doc, jobs, violations);
   }
 
   for (const [jobId, jobValue] of Object.entries(jobs)) {
@@ -299,6 +303,214 @@ function checkUsesReference(
     violations.push(
       `${filePath}: action not pinned to a full commit SHA: ${uses}`,
     );
+  }
+}
+
+function checkPinnedUsesComments(
+  filePath: string,
+  content: string,
+  violations: string[],
+): void {
+  const lines = content.split(/\r?\n/);
+  let blockScalarIndent: number | null = null;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const indent = line.search(/\S/);
+    if (blockScalarIndent !== null) {
+      if (indent === -1 || indent > blockScalarIndent) {
+        continue;
+      }
+      blockScalarIndent = null;
+    }
+
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    if (/^\s*(?:-\s+)?uses:\s*[|>][+-]?(?:\s+#.*|\s*)$/.test(line)) {
+      const keyIndent = /^\s*-\s+/.test(line) ? line.indexOf("uses:") : indent;
+      const collected: string[] = [];
+      for (let next = index + 1; next < lines.length; next += 1) {
+        const nextLine = lines[next];
+        const nextIndent = nextLine.search(/\S/);
+        if (nextIndent !== -1 && nextIndent <= keyIndent) {
+          break;
+        }
+        if (nextLine.trim()) {
+          collected.push(nextLine.trim());
+        }
+      }
+      const usesRef = collected.join(" ").trim();
+      if (PINNED_USES_RE.test(usesRef)) {
+        violations.push(
+          `${filePath}:${
+            index + 1
+          }: pinned action '${usesRef}' must include a trailing version comment (block scalars are not allowed)`,
+        );
+      }
+      blockScalarIndent = keyIndent;
+      continue;
+    }
+
+    if (/:\s*[|>][+-]?\s*(?:#.*)?$/.test(line)) {
+      const dashKeyMatch = line.match(/^(\s*-\s+)([A-Za-z0-9_.-]+)\s*:/);
+      blockScalarIndent = dashKeyMatch ? dashKeyMatch[1].length : indent;
+      continue;
+    }
+
+    if (/^\s*(?:-\s+)?uses:\s*(?:#.*)?$/.test(line)) {
+      for (let next = index + 1; next < lines.length; next += 1) {
+        const nextLine = lines[next];
+        const nextTrimmed = nextLine.trim();
+        if (!nextTrimmed || nextTrimmed.startsWith("#")) {
+          continue;
+        }
+        const candidate = nextTrimmed
+          .replace(/^["']/, "")
+          .replace(/["'](?:\s+#.*)?$/, "")
+          .split(/\s+#/, 1)[0]
+          .trim();
+        if (PINNED_USES_RE.test(candidate)) {
+          violations.push(
+            `${filePath}:${
+              index + 1
+            }: pinned action '${candidate}' must be a single-line uses with a trailing version comment`,
+          );
+        }
+        break;
+      }
+      continue;
+    }
+
+    const usesMatch = line.match(
+      /(?:^|[\s,{])uses:\s*(?:"([^"]+)"|'([^']+)'|([^\s#,}]+))(.*)$/,
+    );
+    if (!usesMatch) {
+      continue;
+    }
+    const usesRef = (usesMatch[1] ?? usesMatch[2] ?? usesMatch[3] ?? "").trim();
+    if (usesRef.startsWith("./") || !PINNED_USES_RE.test(usesRef)) {
+      continue;
+    }
+    const trailing = usesMatch[4] ?? "";
+    if (!/^\s+#\s*v?\d+(?:[.\-0-9A-Za-z]*)?\b/.test(trailing)) {
+      violations.push(
+        `${filePath}:${
+          index + 1
+        }: pinned action '${usesRef}' must include a trailing version comment (e.g. '# v1.0.0')`,
+      );
+    }
+  }
+}
+
+function isPublishWorkflowPath(filePath: string): boolean {
+  const normalized = filePath.replaceAll("\\", "/");
+  return /(?:^|\/)publish\.ya?ml$/.test(normalized);
+}
+
+function hasAnyWritePermission(permissions: unknown): boolean {
+  if (permissions === "write-all") {
+    return true;
+  }
+  if (!isRecord(permissions)) {
+    return false;
+  }
+  return Object.values(permissions).some((level) => level === "write");
+}
+
+function checkPublishWorkflowInvariants(
+  filePath: string,
+  doc: Record<string, unknown>,
+  jobs: Record<string, unknown>,
+  violations: string[],
+): void {
+  const onValue = "on" in doc ? doc.on : doc["true"];
+  const pushConfig = isRecord(onValue) &&
+      Object.keys(onValue).length === 1 &&
+      isRecord(onValue.push)
+    ? onValue.push
+    : null;
+  const tags = pushConfig &&
+      Object.keys(pushConfig).length === 1 &&
+      Array.isArray(pushConfig.tags)
+    ? pushConfig.tags
+    : null;
+  if (!tags || tags.length !== 1 || tags[0] !== "*.*.*") {
+    violations.push(
+      `${filePath}: publish workflow must trigger only on push.tags: ["*.*.*"]`,
+    );
+  }
+
+  const prepareJob = jobs.prepare;
+  if (!isRecord(prepareJob)) {
+    violations.push(`${filePath}: publish workflow must define a prepare job`);
+  } else {
+    if (
+      "environment" in prepareJob &&
+      prepareJob.environment !== undefined &&
+      prepareJob.environment !== null
+    ) {
+      violations.push(
+        `${filePath}: publish workflow prepare job must not declare an environment`,
+      );
+    }
+    const preparePerms = "permissions" in prepareJob
+      ? prepareJob.permissions
+      : doc.permissions;
+    if (hasAnyWritePermission(preparePerms)) {
+      violations.push(
+        `${filePath}: publish workflow prepare job must not request write permissions`,
+      );
+    }
+  }
+
+  const topPerms = isRecord(doc.permissions) ? doc.permissions : {};
+  for (const [jobId, jobValue] of Object.entries(jobs)) {
+    if (!isRecord(jobValue)) {
+      continue;
+    }
+    const effective = "permissions" in jobValue
+      ? jobValue.permissions
+      : topPerms;
+    if (effective === "write-all") {
+      violations.push(
+        `${filePath}: publish workflow job '${jobId}' cannot combine OIDC publish and contents: write`,
+      );
+      continue;
+    }
+    if (!isRecord(effective)) {
+      continue;
+    }
+    const hasContentsWrite = effective.contents === "write";
+    const hasOidcOrPackagesWrite = effective["id-token"] === "write" ||
+      effective.packages === "write";
+    if (hasContentsWrite && hasOidcOrPackagesWrite) {
+      violations.push(
+        `${filePath}: publish workflow job '${jobId}' must separate OIDC publish (id-token/packages: write) from contents: write`,
+      );
+    }
+    if (hasOidcOrPackagesWrite) {
+      const needsPrepare = jobValue.needs === "prepare" ||
+        (Array.isArray(jobValue.needs) && jobValue.needs.includes("prepare"));
+      if (!needsPrepare) {
+        violations.push(
+          `${filePath}: publish workflow OIDC/packages write job '${jobId}' must declare needs: prepare`,
+        );
+      }
+      const envName = typeof jobValue.environment === "string"
+        ? jobValue.environment
+        : isRecord(jobValue.environment) &&
+            typeof jobValue.environment.name === "string"
+        ? jobValue.environment.name
+        : undefined;
+      if (envName !== "release") {
+        violations.push(
+          `${filePath}: publish workflow OIDC/packages write job '${jobId}' must declare environment: release`,
+        );
+      }
+    }
   }
 }
 

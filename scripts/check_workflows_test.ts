@@ -42,10 +42,10 @@ jobs:
     container:
       image: denoland/deno:2.9.3@sha256:6288db6be1c26473bb9d1843f906d9a219c0dda57fd85de4aac90296951cf6ef
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2
+      - uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4
         with:
           sarif_file: results.sarif
       - name: Safe env usage
@@ -66,7 +66,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: org/repo/.github/workflows/reusable.yml@3d3c42e5aac5ba805825da76410c181273ba90b1
+    uses: org/repo/.github/workflows/reusable.yml@3d3c42e5aac5ba805825da76410c181273ba90b1 # v1.0.0
     secrets: inherit
 `;
   const violations = checkWorkflowContent("bad-pr.yml", yaml);
@@ -85,6 +85,7 @@ Deno.test("each expected fixture file exists", async () => {
     "pr-secret.yml",
     "pr-write.yml",
     "missing-persist-credentials.yml",
+    "uncommented-sha.yml",
   ];
   for (const name of expectedFixtures) {
     const violations = await checkWorkflowFile(
@@ -104,7 +105,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 `;
   const violations = checkWorkflowContent("mixed-case-checkout.yml", yaml);
   assertEquals(
@@ -184,4 +185,143 @@ jobs:
         run: echo ok
 `;
   assertEquals(checkWorkflowContent("safe-literal.yml", yaml), []);
+});
+
+Deno.test("enforces publish.yml trigger, prepare isolation, and OIDC vs contents: write separation", () => {
+  const validPublish = `name: Release
+on:
+  push:
+    tags:
+      - "*.*.*"
+permissions: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo ok
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    steps:
+      - run: echo publish
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: echo release
+`;
+  assertEquals(
+    checkWorkflowContent(".github/workflows/publish.yml", validPublish),
+    [],
+  );
+
+  const badTrigger = validPublish.replace(
+    `on:\n  push:\n    tags:\n      - "*.*.*"`,
+    `on:\n  workflow_dispatch:\n  push:\n    tags:\n      - "*.*.*"`,
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yml", badTrigger).some((v) =>
+      v.includes('push.tags: ["*.*.*"]')
+    ),
+    true,
+  );
+
+  const badPrepareEnv = validPublish.replace(
+    "  prepare:\n    runs-on: ubuntu-latest",
+    "  prepare:\n    runs-on: ubuntu-latest\n    environment: release",
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yml", badPrepareEnv).some((v) =>
+      v.includes("prepare job must not declare an environment")
+    ),
+    true,
+  );
+
+  const badPrepareWrite = validPublish.replace(
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read",
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write",
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yml", badPrepareWrite).some((v) =>
+      v.includes("prepare job must not request write permissions")
+    ),
+    true,
+  );
+
+  const combinedPerms = validPublish.replace(
+    "    permissions:\n      contents: read\n      id-token: write\n      packages: write",
+    "    permissions:\n      contents: write\n      id-token: write\n      packages: write",
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yml", combinedPerms).some((v) =>
+      v.includes("must separate OIDC publish")
+    ),
+    true,
+  );
+
+  const missingNeedsPrepare = validPublish.replace("    needs: prepare\n", "");
+  assertEquals(
+    checkWorkflowContent(".github/workflows/publish.yaml", missingNeedsPrepare)
+      .some((v) => v.includes("must declare needs: prepare")),
+    true,
+  );
+
+  const missingReleaseEnv = validPublish.replace(
+    "    environment: release\n",
+    "",
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yaml", missingReleaseEnv).some((v) =>
+      v.includes("must declare environment: release")
+    ),
+    true,
+  );
+});
+
+Deno.test("rejects block-scalar and flow-style pinned uses bypassing trailing version comments", () => {
+  const blockScalarUses = `name: Block Scalar Uses
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: >-
+          actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+`;
+  assertEquals(
+    checkWorkflowContent("block-uses.yml", blockScalarUses).some((v) =>
+      v.includes("trailing version comment")
+    ),
+    true,
+  );
+
+  const flowStyleUses = `name: Flow Style Uses
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - { uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1, with: { persist-credentials: false } } # v7.0.1
+`;
+  assertEquals(
+    checkWorkflowContent("flow-uses.yml", flowStyleUses).some((v) =>
+      v.includes("trailing version comment")
+    ),
+    true,
+  );
 });

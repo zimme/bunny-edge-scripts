@@ -3,14 +3,12 @@
   "specifiers": {
     "npm:@commitlint/cli@21.2.1": "21.2.1_typescript@7.0.2",
     "npm:@commitlint/config-conventional@21.2.0": "21.2.0",
-    "npm:@types/node@26.1.1": "26.1.1",
     "npm:conventional-changelog-conventionalcommits@10.2.1": "10.2.1",
     "npm:conventional-changelog@8.1.0": "8.1.0",
     "npm:cspell@10.0.1": "10.0.1",
     "npm:fast-uri@3.1.9": "3.1.9",
     "npm:js-yaml@4.3.2": "4.3.2",
     "npm:smol-toml@1.9.1": "1.9.1",
-    "npm:typescript@7.0.2": "7.0.2",
     "npm:yaml@2.9.0": "2.9.0"
   },
   "npm": {
@@ -490,12 +488,6 @@
     },
     "@simple-libs/stream-utils@2.0.1": {
       "integrity": "sha512-9UmAXNphfTtCuaecuE3TSfLxRL2v5Tc2N9DrAtGP0Zr/y6z3m3F/LytrO+8OvuxgV+W0vMrp2y7cOQEHmJAq3g=="
-    },
-    "@types/node@26.1.1": {
-      "integrity": "sha512-nxAkRSVkN1Y0JC1W8ky/fTfkGsMmcrRsbx+3XoZE+rMOX71kLYTV7fLXpqud1GpbpP5TuffXFqfX7fH2GgZREw==",
-      "dependencies": [
-        "undici-types"
-      ]
     },
     "@typescript/typescript-aix-ppc64@7.0.2": {
       "integrity": "sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==",
@@ -1041,9 +1033,6 @@
       ],
       "bin": true
     },
-    "undici-types@8.3.0": {
-      "integrity": "sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ=="
-    },
     "verkit@0.5.0": {
       "integrity": "sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g=="
     },
@@ -1093,14 +1082,12 @@
     "dependencies": [
       "npm:@commitlint/cli@21.2.1",
       "npm:@commitlint/config-conventional@21.2.0",
-      "npm:@types/node@26.1.1",
       "npm:conventional-changelog-conventionalcommits@10.2.1",
       "npm:conventional-changelog@8.1.0",
       "npm:cspell@10.0.1",
       "npm:fast-uri@3.1.9",
       "npm:js-yaml@4.3.2",
       "npm:smol-toml@1.9.1",
-      "npm:typescript@7.0.2",
       "npm:yaml@2.9.0"
     ]
   }

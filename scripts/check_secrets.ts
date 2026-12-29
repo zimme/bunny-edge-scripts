@@ -64,6 +64,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
     name: "aws-secret-access-key",
     pattern: /\bAWS_SECRET_ACCESS_KEY\s*[:=]\s*["']?[A-Za-z0-9/+=]{20,}/,
   },
+  {
+    name: "github-webhook-secret",
+    pattern: /\bGITHUB_WEBHOOK_SECRET\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/,
+  },
+  {
+    name: "github-read-token",
+    pattern: /\bGITHUB_READ_TOKEN\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{16,}/,
+  },
 ];
 
 if (import.meta.main) {

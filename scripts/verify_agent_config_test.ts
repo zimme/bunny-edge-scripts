@@ -86,3 +86,60 @@ Deno.test("verifyAgentConfig rejects missing skill entries in AGENTS.md, SKILLS.
     await Deno.remove(tempDir, { recursive: true });
   }
 });
+
+Deno.test("verifyAgentConfig enforces exact section parity and canonical links in AGENTS.md and SKILLS.md", async () => {
+  const tempDir = await setupTempWorkspace();
+  try {
+    const originalAgents = await Deno.readTextFile(`${tempDir}/AGENTS.md`);
+    const originalSkills = await Deno.readTextFile(`${tempDir}/SKILLS.md`);
+
+    // Mentioning a skill outside ## Skill routing does not satisfy routing table parity.
+    await Deno.writeTextFile(
+      `${tempDir}/AGENTS.md`,
+      originalAgents.replace(
+        "| `code-review`",
+        "| `unrelated-mention`",
+      ) + "\nNote: `code-review` mentioned in prose.\n",
+    );
+    await assert.rejects(
+      () => verifyAgentConfig(tempDir),
+      /AGENTS\.md must list skill `code-review` in ## Skill routing/,
+    );
+
+    // Extra row in ## Skill routing is rejected.
+    await Deno.writeTextFile(
+      `${tempDir}/AGENTS.md`,
+      `${originalAgents}\n| \`extra-skill\` | Not in .agents/skills |\n`,
+    );
+    await assert.rejects(
+      () => verifyAgentConfig(tempDir),
+      /AGENTS\.md ## Skill routing lists unexpected skill `extra-skill`/,
+    );
+
+    // Missing canonical link in AGENTS.md is rejected.
+    await Deno.writeTextFile(
+      `${tempDir}/AGENTS.md`,
+      originalAgents.replace("docs/correctness.md", "docs/other.md"),
+    );
+    await assert.rejects(
+      () => verifyAgentConfig(tempDir),
+      /AGENTS\.md must link to docs\/correctness\.md/,
+    );
+    await Deno.writeTextFile(`${tempDir}/AGENTS.md`, originalAgents);
+
+    // Extra bullet in SKILLS.md ## Available skills is rejected.
+    await Deno.writeTextFile(
+      `${tempDir}/SKILLS.md`,
+      originalSkills.replace(
+        "## Available skills\n",
+        "## Available skills\n\n- `extra-skill`: should fail parity.\n",
+      ),
+    );
+    await assert.rejects(
+      () => verifyAgentConfig(tempDir),
+      /SKILLS\.md ## Available skills lists unexpected skill `extra-skill`/,
+    );
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+  }
+});

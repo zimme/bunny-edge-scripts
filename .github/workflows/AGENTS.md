@@ -30,9 +30,9 @@ workflow templates. It applies alongside the root
 ## Verification
 
 - Validate every workflow change with `scripts/check_workflows.ts` (including
-  `.github/workflows/`, `examples/ddns-edge-script-repo/.github/workflows/`, and
-  generated `github-action` workflows from `packages/create-bunny-ddns`).
-- Keep `examples/ddns-edge-script-repo/.github/workflows/deploy.yml` identical
-  to the workflow emitted by `scaffoldProject` in
-  [`packages/create-bunny-ddns/src/mod.ts`](../../packages/create-bunny-ddns/src/mod.ts);
+  `.github/workflows/`, `examples/iac-repo/.github/workflows/`, and the
+  generated `check.yml` workflow from `packages/bunny-edge-scripts`).
+- Keep `examples/iac-repo/.github/workflows/check.yml` identical to the workflow
+  emitted by `scaffoldIacRepo` in
+  [`packages/bunny-edge-scripts/src/scaffold.ts`](../../packages/bunny-edge-scripts/src/scaffold.ts);
   `scripts/check_docs.ts` enforces this mechanically.

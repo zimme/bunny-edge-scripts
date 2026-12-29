@@ -1,18 +1,13 @@
 const expected = await readExpectedVersions(".tool-versions");
 
 await verify("deno", Deno.version.deno, expected.deno);
-await verify(
-  "node",
-  await commandVersion("node", ["--version"]),
-  expected.nodejs,
-);
-await verify("npm", await commandVersion("npm", ["--version"]), expected.npm);
 await verify("gh", await commandVersion("gh", ["--version"]), expected.gh);
 await verify(
   "copilot",
   await commandVersion("copilot", ["--version"]),
   expected.copilot,
 );
+await verify("oras", await commandVersion("oras", ["version"]), expected.oras);
 
 console.log("Toolchain matches .tool-versions.");
 
@@ -27,7 +22,7 @@ async function readExpectedVersions(path: string) {
     versions[name] = version;
   }
 
-  for (const name of ["deno", "nodejs", "npm", "gh", "copilot"]) {
+  for (const name of ["deno", "gh", "copilot", "oras"]) {
     if (!versions[name]) throw new Error(`Missing ${name} in ${path}`);
   }
   return versions;

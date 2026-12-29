@@ -3,12 +3,25 @@ import {
   applyUniqueMutation,
   checkMutations,
   DEFAULT_MUTATION_WITNESSES,
+  GITOPS_MUTATION_WITNESSES,
 } from "./check_mutations.ts";
 
 Deno.test("all 10 DDNS security mutation witnesses are killed by targeted tests", async () => {
   const results = await checkMutations();
   assert.equal(results.length, 10);
   assert.equal(results.length, DEFAULT_MUTATION_WITNESSES.length);
+  for (const result of results) {
+    assert.equal(result.killed, true);
+  }
+});
+
+Deno.test("all 8 GitOps security mutation witnesses are killed by targeted tests", async () => {
+  const results = await checkMutations({
+    packageDir: "packages/bunny-gitops",
+    witnesses: GITOPS_MUTATION_WITNESSES,
+  });
+  assert.equal(results.length, 8);
+  assert.equal(results.length, GITOPS_MUTATION_WITNESSES.length);
   for (const result of results) {
     assert.equal(result.killed, true);
   }

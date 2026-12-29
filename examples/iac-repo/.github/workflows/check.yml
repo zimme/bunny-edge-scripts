@@ -1,0 +1,30 @@
+name: Check IaC manifest
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install verified bunny-edge-scripts CLI and validate manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNNY_EDGE_SCRIPTS_VERIFY_ATTESTATION: "1"
+        run: |
+          version=$(python3 -c 'import json; m = json.load(open("bunny-edge-scripts.json")); print(m["scripts"][0]["version"])')
+          export BUNNY_EDGE_SCRIPTS_VERSION="$version"
+          curl -fsSL "https://raw.githubusercontent.com/zimme/bunny-edge-scripts/${version}/scripts/install.sh" | sh
+          "$HOME/.local/bin/bunny-edge-scripts" --validate bunny-edge-scripts.json --json

@@ -11,4 +11,4 @@ assertReleaseVersion(version);
 
 await setManifestVersions(version);
 
-console.log(`Set the root and all package versions to ${version}.`);
+console.log(`Set all package and manifest versions to ${version}.`);

@@ -8,19 +8,20 @@ alongside the root [`AGENTS.md`](../AGENTS.md).
 Keep each durable fact in one authoritative document and link there from other
 documents instead of duplicating rules, schemas, or command tables.
 
-| Document                                                                          | Owns                                                                                                  | Does Not Own                                               |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`AGENTS.md`](../AGENTS.md)                                                       | Standing agent rules, skill routing, validation entry points, and repository invariants               | Detailed threat models, worked tutorials, or ADR rationale |
-| [`GOVERNANCE.md`](../GOVERNANCE.md)                                               | Human maintainer authority vs. AI agent autonomy and stop conditions                                  | Package API docs or CI command details                     |
-| `docs/AGENTS.md`                                                                  | Documentation ownership boundaries, prose rules, and ADR/RFC/Experiment lifecycles                    | Product security rules or runtime behavior                 |
-| [`README.md`](../README.md)                                                       | Repository overview, package catalog, quick-start links, and high-level security summary              | Full env var tables, CLI flag specs, or internal RFCs      |
-| [`SECURITY.md`](../SECURITY.md)                                                   | Threat model, vulnerability reporting, client credential boundaries, and operational guidance         | Release procedures or architectural decision history       |
-| [`packages/bunny-ddns/README.md`](../packages/bunny-ddns/README.md)               | Runtime API, environment variables, DynDNS HTTP endpoints, response codes, and `inadyn` setup         | Scaffold CLI flags or monorepo governance                  |
-| [`packages/create-bunny-ddns/README.md`](../packages/create-bunny-ddns/README.md) | Generator CLI flags, programmatic API, deployment modes, and private provisioning instructions        | Runtime DynDNS handler internals                           |
-| [`docs/correctness.md`](correctness.md)                                           | Correctness contract, boundary validation, functional core vs. HTTP shell, and mutation witness rules | Product quick-starts or release checklists                 |
-| [`docs/decisions/`](decisions/README.md)                                          | Durable MADR records (`ADR-NNNN-*.md`) capturing choices and reconsideration criteria                 | Routine bug fixes, task plans, or changelogs               |
-| [`docs/rfcs/`](rfcs/README.md)                                                    | Numbered implementation specs (`RFC-NNNN-*.md`) with invariants, states, effects, and evidence        | Speculative ideas without an accepted ADR                  |
-| [`docs/experiments/`](experiments/README.md)                                      | Isolated hypothesis-driven probes (`EXP-NNNN-*.md`) and retirement records                            | Production runtime packages or release artifacts           |
+| Document                                                                            | Owns                                                                                                  | Does Not Own                                               |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`AGENTS.md`](../AGENTS.md)                                                         | Standing agent rules, skill routing, validation entry points, and repository invariants               | Detailed threat models, worked tutorials, or ADR rationale |
+| [`GOVERNANCE.md`](../GOVERNANCE.md)                                                 | Human maintainer authority vs. AI agent autonomy and stop conditions                                  | Package API docs or CI command details                     |
+| `docs/AGENTS.md`                                                                    | Documentation ownership boundaries, prose rules, and ADR/RFC/Experiment lifecycles                    | Product security rules or runtime behavior                 |
+| [`README.md`](../README.md)                                                         | Repository overview, package catalog, quick-start links, and high-level security summary              | Full env var tables, CLI flag specs, or internal RFCs      |
+| [`SECURITY.md`](../SECURITY.md)                                                     | Threat model, vulnerability reporting, client credential boundaries, and operational guidance         | Release procedures or architectural decision history       |
+| [`packages/bunny-ddns/README.md`](../packages/bunny-ddns/README.md)                 | Runtime API, environment variables, DynDNS HTTP endpoints, response codes, and `inadyn` setup         | CLI flags or monorepo governance                           |
+| [`packages/bunny-gitops/README.md`](../packages/bunny-gitops/README.md)             | GitOps webhook core, OCI pull invariants, and Edge Script reconciler environment variables            | DDNS handler internals or monorepo governance              |
+| [`packages/bunny-edge-scripts/README.md`](../packages/bunny-edge-scripts/README.md) | Unified operator CLI commands, `--bunny-profile`, and secret delivery sinks                           | Runtime DynDNS handler internals                           |
+| [`docs/correctness.md`](correctness.md)                                             | Correctness contract, boundary validation, functional core vs. HTTP shell, and mutation witness rules | Product quick-starts or release checklists                 |
+| [`docs/decisions/`](decisions/README.md)                                            | Durable MADR records (`ADR-NNNN-*.md`) capturing choices and reconsideration criteria                 | Routine bug fixes, task plans, or changelogs               |
+| [`docs/rfcs/`](rfcs/README.md)                                                      | Numbered implementation specs (`RFC-NNNN-*.md`) with invariants, states, effects, and evidence        | Speculative ideas without an accepted ADR                  |
+| [`docs/experiments/`](experiments/README.md)                                        | Isolated hypothesis-driven probes (`EXP-NNNN-*.md`) and retirement records                            | Production runtime packages or release artifacts           |
 
 ## Writing Rules
 
@@ -28,20 +29,17 @@ documents instead of duplicating rules, schemas, or command tables.
   narrate development history, pull request numbers, or phrases such as
   "previously", "now", or "newly added" outside historical ADR/Experiment
   evidence sections.
-- **No em dashes in prose**: Use colons, commas, parentheses, or separate
-  sentences instead of em dashes (`—`) outside fenced code blocks and inline
-  code.
-- **Valid relative links and anchors**: Link to files using relative paths and
-  verify `#heading-anchor` fragments match real headings. Directory links
-  resolve to that directory's `README.md`.
 - **No secrets or generated outputs**: Never commit real Bunny API keys,
   `DDNS_CLIENTS` secrets, tokens, or hand-edited `dist/` or `generated/` files.
-- **Formatting and linting**: Wrap prose at 80 columns (`deno fmt`), use
-  language tags on every fenced code block, avoid hard tabs and trailing
-  whitespace, and end every file with a single trailing newline.
-- **Automated validation**: `scripts/check_docs.ts` enforces formatting rules,
-  links, heading anchors, frontmatter schemas, index synchronization, example
-  drift, `.d.ts` declaration sync, and stale branding checks.
+- **Automated validation**: `deno fmt` wraps prose at 80 columns;
+  `scripts/check_docs.ts` enforces Markdown formatting (LF endings, single
+  trailing newline, no hard tabs, no trailing whitespace, no consecutive blank
+  lines, language-tagged fenced blocks, no em dashes outside code), relative
+  links and heading anchors, inline-code repository paths in `AGENTS.md` and
+  `.agents/**`, frontmatter schemas, index synchronization, example drift, stale
+  branding, and witness parity; `scripts/check_secrets.ts` scans for leaked
+  credentials. Trim prose rules once a deterministic gate covers them, and never
+  weaken or remove a gate to make documentation pass.
 
 ## Decision Records (`docs/decisions/`)
 

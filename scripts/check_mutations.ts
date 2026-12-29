@@ -236,10 +236,97 @@ export const DEFAULT_MUTATION_WITNESSES: readonly MutationWitness[] = [
   },
 ];
 
+export const GITOPS_MUTATION_WITNESSES: readonly MutationWitness[] = [
+  {
+    name: "gitops-hmac-signature",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter: "verifyGitHubSignature validates HMAC-SHA256 strictly",
+    target: "  return constantTimeEqual(expected, presented.toLowerCase());",
+    replacement: "  void expected; void presented; return true;",
+  },
+  {
+    name: "gitops-replay-rejection",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter:
+      "createGitOpsHandler enforces HTTPS, HMAC, replay only after auth, repo, and annotated tag peeling",
+    target:
+      '    if (!seenDeliveries.record(deliveryId)) {\n      return jsonResponse(409, { ok: false, error: "replay" });\n    }',
+    replacement:
+      '    if (false && !seenDeliveries.record(deliveryId)) {\n      return jsonResponse(409, { ok: false, error: "replay" });\n    }',
+  },
+  {
+    name: "gitops-repo-allowlist",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter:
+      "createGitOpsHandler enforces HTTPS, HMAC, replay only after auth, repo, and annotated tag peeling",
+    target:
+      '    if (repository?.full_name !== config.repo) {\n      return jsonResponse(403, { ok: false, error: "repository mismatch" });\n    }',
+    replacement:
+      '    if (false && repository?.full_name !== config.repo) {\n      return jsonResponse(403, { ok: false, error: "repository mismatch" });\n    }',
+  },
+  {
+    name: "gitops-oci-manifest-digest",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter: "fetchOciArtifact rejects tampered manifest or blob digests",
+    target:
+      "  if (!constantTimeEqual(actualManifestHex, expectedManifestHex)) {",
+    replacement:
+      "  if (false && !constantTimeEqual(actualManifestHex, expectedManifestHex)) {",
+  },
+  {
+    name: "gitops-oci-blob-digest",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter: "fetchOciArtifact rejects tampered manifest or blob digests",
+    target: "  if (!constantTimeEqual(actualBlobHex, expectedBlobHex)) {",
+    replacement:
+      "  if (false && !constantTimeEqual(actualBlobHex, expectedBlobHex)) {",
+  },
+  {
+    name: "gitops-self-modification-guard",
+    file: "src/reconciler.ts",
+    testFile: "tests/reconciler.test.ts",
+    testFilter:
+      "reconcileEdgeScripts blocks self-modification and unallowed script IDs",
+    target: "    if (script.script_id === config.selfScriptId) {",
+    replacement: "    if (false && script.script_id === config.selfScriptId) {",
+  },
+  {
+    name: "gitops-webhook-body-bound",
+    file: "src/core.ts",
+    testFile: "tests/core.test.ts",
+    testFilter:
+      "createGitOpsHandler bounds webhook body, merges extra response fields, and resolves annotated tag pushes",
+    target:
+      '      if (error instanceof PayloadTooLargeError) {\n        return jsonResponse(413, { ok: false, error: "payload too large" });\n      }',
+    replacement:
+      '      if (false && error instanceof PayloadTooLargeError) {\n        return jsonResponse(413, { ok: false, error: "payload too large" });\n      }',
+  },
+  {
+    name: "gitops-reconciler-budget-preflight",
+    file: "src/reconciler.ts",
+    testFile: "tests/reconciler.test.ts",
+    testFilter:
+      "reconcileEdgeScripts preflights exact variable subrequests before writes",
+    target: "  if (totalPlannedSubrequests > budget.remaining) {",
+    replacement: "  if (false && totalPlannedSubrequests > budget.remaining) {",
+  },
+];
+
 if (import.meta.main) {
-  const results = await checkMutations();
+  const ddnsResults = await checkMutations();
+  const gitopsResults = await checkMutations({
+    packageDir: "packages/bunny-gitops",
+    witnesses: GITOPS_MUTATION_WITNESSES,
+  });
   console.log(
-    `All ${results.length} security mutation witnesses killed as expected.`,
+    `All ${
+      ddnsResults.length + gitopsResults.length
+    } security mutation witnesses killed as expected.`,
   );
 }
 
@@ -270,7 +357,7 @@ export async function checkMutations(
       ]);
       if (!baseline.success) {
         throw new Error(
-          `Baseline DDNS tests failed before mutation:\n${baseline.output}`,
+          `Baseline tests in ${packageDir} failed before mutation:\n${baseline.output}`,
         );
       }
     }

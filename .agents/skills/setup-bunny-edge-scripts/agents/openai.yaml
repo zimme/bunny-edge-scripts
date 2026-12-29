@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set Up Bunny Edge Scripts"
+  short_description: "Bootstrap declarative Bunny Edge Scripts IaC and GitOps"
+  default_prompt: "Use $setup-bunny-edge-scripts to set up my declarative Bunny Edge Scripts IaC repository with --bunny-profile."

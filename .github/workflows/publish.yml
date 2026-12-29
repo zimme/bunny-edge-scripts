@@ -57,7 +57,7 @@ jobs:
         run: bash .devcontainer/diagnose.sh
 
   publish:
-    name: Validate and publish packages
+    name: Validate, attest, and publish OCI artifacts
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      packages: read
+      packages: write
       attestations: write
     steps:
       - name: Checkout release tag
@@ -84,7 +84,7 @@ jobs:
       - name: Initialize Compose workspace
         run: sh .devcontainer/initialize.sh
 
-      - name: Validate and publish in development container
+      - name: Validate, build, and publish OCI artifacts in development container
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
@@ -93,28 +93,74 @@ jobs:
           env: |
             CI=true
             TMPDIR=/tmp
+            GITHUB_ACTOR=${{ github.actor }}
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
             RELEASE_TAG=${{ github.ref_name }}
-            RELEASE_ARTIFACTS_DIR=.release/artifacts
           inheritEnv: true
           push: never
-          runCmd: deno task release:publish
+          # cspell:ignore mktemp
+          runCmd: >-
+            deno task release:check && deno task validate && deno task
+            build:targets && DOCKER_CONFIG="$(mktemp -d)" && export
+            DOCKER_CONFIG && trap 'rm -rf "$DOCKER_CONFIG"' EXIT && printf '%s'
+            "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            && deno task publish:oci
 
-      - name: Check for published npm artifacts
-        id: artifacts
+      - name: Extract published OCI digests
+        id: oci
         run: |
-          if compgen -G ".release/artifacts/*.tgz" >/dev/null; then
-            echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_artifacts=false" >> "$GITHUB_OUTPUT"
-          fi
+          ddns_digest=$(jq -er '.artifacts[] | select(.name == "ddns") | .digest' .release/artifacts/oci-digests.json)
+          gitops_digest=$(jq -er '.artifacts[] | select(.name == "gitops") | .digest' .release/artifacts/oci-digests.json)
+          gitops_core_digest=$(jq -er '.artifacts[] | select(.name == "gitops-core") | .digest' .release/artifacts/oci-digests.json)
+          {
+            echo "ddns_digest=$ddns_digest"
+            echo "gitops_digest=$gitops_digest"
+            echo "gitops_core_digest=$gitops_core_digest"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Attest published npm artifacts
-        if: steps.artifacts.outputs.has_artifacts == 'true'
+      - name: Attest DDNS OCI artifact provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: .release/artifacts/*.tgz
+          subject-name: ghcr.io/${{ github.repository }}-ddns
+          subject-digest: ${{ steps.oci.outputs.ddns_digest }}
+          push-to-registry: true
+
+      - name: Attest GitOps OCI artifact provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-gitops
+          subject-digest: ${{ steps.oci.outputs.gitops_digest }}
+          push-to-registry: true
+
+      - name: Attest GitOps Core OCI artifact provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-gitops-core
+          subject-digest: ${{ steps.oci.outputs.gitops_core_digest }}
+          push-to-registry: true
+
+      - name: Attest release bundles, CLI binary, and checksums
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            .release/artifacts/bunny-ddns.js
+            .release/artifacts/bunny-gitops.js
+            .release/artifacts/bunny-gitops-core.js
+            .release/artifacts/bunny-edge-scripts
+            .release/artifacts/bunny-edge-scripts-x86_64-unknown-linux-gnu
+            .release/artifacts/bunny-edge-scripts-aarch64-unknown-linux-gnu
+            .release/artifacts/bunny-edge-scripts-aarch64-apple-darwin
+            .release/artifacts/bunny-edge-scripts-x86_64-pc-windows-msvc.exe
+            .release/artifacts/SHA256SUMS
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifacts-${{ github.sha }}
+          path: .release/artifacts/
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Diagnose Dev Container startup
         if: failure()
@@ -134,6 +180,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-artifacts-${{ github.sha }}
+          path: .release/artifacts
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1

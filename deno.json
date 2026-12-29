@@ -1,60 +1,60 @@
 {
   "workspace": [
     "packages/bunny-ddns",
-    "packages/create-bunny-ddns"
+    "packages/bunny-gitops",
+    "packages/bunny-edge-scripts"
   ],
   "imports": {
     "@commitlint/cli": "npm:@commitlint/cli@21.2.1",
     "@commitlint/config-conventional": "npm:@commitlint/config-conventional@21.2.0",
-    "@types/node": "npm:@types/node@26.1.1",
     "@zimme/bunny-ddns": "./packages/bunny-ddns/src/mod.ts",
+    "@zimme/bunny-gitops": "./packages/bunny-gitops/src/mod.ts",
     "conventional-changelog": "npm:conventional-changelog@8.1.0",
     "conventional-changelog-conventionalcommits": "npm:conventional-changelog-conventionalcommits@10.2.1",
     "cspell": "npm:cspell@10.0.1",
     "fast-uri": "npm:fast-uri@3.1.9",
     "js-yaml": "npm:js-yaml@4.3.2",
     "smol-toml": "npm:smol-toml@1.9.1",
-    "typescript": "npm:typescript@7.0.2",
     "yaml": "npm:yaml@2.9.0"
   },
   "tasks": {
     "agents:check": "deno run --allow-env=LOG_STREAM,LOG_TOKENS --allow-read=AGENTS.md,SKILLS.md,CLAUDE.md,GEMINI.md,.agents,.claude,.gemini,.github/copilot-instructions.md,.github/workflows/AGENTS.md,docs/AGENTS.md scripts/verify_agent_config.ts",
     "audit": "deno audit",
-    "build": "deno task --filter @zimme/bunny-ddns build && deno task --filter @zimme/create-bunny-ddns build && deno task build:example",
-    "build:example": "deno bundle --external @bunny.net/edgescript-sdk examples/ddns-edge-script-repo/script.ts -o examples/ddns-edge-script-repo/generated/script.ts && deno fmt --config deno.json examples/ddns-edge-script-repo/generated/script.ts",
-    "check": "deno task --filter @zimme/bunny-ddns check && deno task --filter @zimme/create-bunny-ddns check && deno check scripts/*.ts && deno check examples/ddns-edge-script-repo/script.ts",
+    "build": "deno run --allow-read --allow-write --allow-env --allow-run=deno,.release/artifacts/bunny-edge-scripts scripts/build_release_artifacts.ts",
+    "build:targets": "deno run --allow-read --allow-write --allow-env --allow-net=dl.deno.land --allow-run=deno,.release/artifacts/bunny-edge-scripts scripts/build_release_artifacts.ts --all-targets",
+    "check": "deno task --filter @zimme/bunny-ddns check && deno task --filter @zimme/bunny-gitops check && deno task --filter @zimme/bunny-edge-scripts check && deno check scripts/*.ts",
     "ci": "deno task validate:fast && deno task mutations:check && deno task build && deno task smoke && deno task audit && deno task publish:dry-run",
-    "commits:check": "deno run -A npm:@commitlint/cli@21.2.1 --from \"$(git rev-list --max-parents=0 HEAD)\" --to HEAD --verbose",
+    "commits:check": "deno run -A --node-modules-dir=auto npm:@commitlint/cli@21.2.1 --from \"$(git rev-list --max-parents=0 HEAD)\" --to HEAD --verbose",
     "devcontainer:down": "docker compose -f .devcontainer/compose.yaml down",
     "devcontainer:exec": "docker compose -f .devcontainer/compose.yaml exec --user vscode development",
     "devcontainer:up": "docker compose -f .devcontainer/compose.yaml up --build --detach --wait development",
-    "docs:check": "deno doc --lint packages/bunny-ddns/src/mod.ts packages/create-bunny-ddns/src/mod.ts packages/create-bunny-ddns/src/provision.ts",
+    "docs:check": "deno doc --lint packages/bunny-ddns/src/mod.ts packages/bunny-gitops/src/mod.ts",
     "docs:lint": "deno run --allow-env --allow-read --allow-write --allow-run=git,deno scripts/check_docs.ts",
-    "doctor": "deno run --allow-read=.tool-versions --allow-run=node,npm,gh,copilot scripts/verify_toolchain.ts",
+    "doctor": "deno run --allow-read=.tool-versions --allow-run=gh,copilot,oras scripts/verify_toolchain.ts",
     "fmt": "deno fmt",
     "fmt:check": "deno fmt --check",
     "hooks:install": "deno run --allow-run=git scripts/install_git_hooks.ts",
     "lint": "deno lint",
     "mutations:check": "deno run --allow-env --allow-read --allow-write --allow-run=deno scripts/check_mutations.ts",
-    "publish": "deno run --allow-env --allow-read --allow-write=.release --allow-net=jsr.io,registry.npmjs.org --allow-run=deno,npm scripts/publish_packages.ts",
-    "publish:dry-run": "deno publish --config packages/bunny-ddns/deno.json --dry-run --allow-dirty && deno publish --config packages/create-bunny-ddns/deno.json --dry-run --allow-dirty && deno run --allow-run=npm scripts/verify_npm_packages.ts",
-    "release:check": "deno run --allow-env=RELEASE_TAG,CI,GH_TOKEN,GITHUB_REPOSITORY --allow-read=package.json,packages,examples/ddns-edge-script-repo/deno.json --allow-run=git,gh scripts/verify_release_version.ts",
+    "publish:dry-run": "deno run --allow-env --allow-read --allow-write=.release scripts/publish_oci.ts --dry-run && sh -n scripts/install.sh",
+    "publish:oci": "deno run --allow-env --allow-read --allow-write=.release --allow-run=oras scripts/publish_oci.ts --skip-existing",
+    "release:check": "deno run --allow-env=RELEASE_TAG,CI,GH_TOKEN,GITHUB_REPOSITORY --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=git,gh scripts/verify_release_version.ts",
     "release:create": "deno task release:check && deno run --allow-env --allow-read=. --allow-write=.release --allow-run=git,gh scripts/create_github_release.ts",
-    "release:prepare": "deno run --allow-env --allow-read=package.json,packages,examples/ddns-edge-script-repo/deno.json --allow-write=package.json,packages,examples/ddns-edge-script-repo/deno.json --allow-run=deno,git scripts/prepare_release.ts",
-    "release:publish": "deno task release:check && deno task validate && deno task publish",
-    "release:tag": "deno run --allow-read=package.json,packages --allow-run=git scripts/create_release_tag.ts",
+    "release:prepare": "deno run --allow-env --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-write=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=deno,git scripts/prepare_release.ts",
+    "release:publish": "deno task release:check && deno task validate && deno task publish:oci",
+    "release:tag": "deno run --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=git scripts/create_release_tag.ts",
     "secrets:check": "deno run --allow-read=. scripts/check_secrets.ts",
     "setup": "deno ci && deno task hooks:install",
-    "shellcheck": "shellcheck -S warning .devcontainer/*.sh .githooks/*",
-    "smoke": "deno task --filter @zimme/bunny-ddns smoke:package && deno task --filter @zimme/create-bunny-ddns smoke",
+    "shellcheck": "shellcheck -S warning .devcontainer/*.sh .githooks/* scripts/install.sh",
+    "smoke": "deno task --filter @zimme/bunny-edge-scripts smoke",
     "spellcheck": "deno run -A cspell lint --config cspell.json --gitignore --dot --cache --no-progress .",
-    "test": "deno test --allow-env --allow-read --allow-write --allow-run=deno,git scripts/*_test.ts && deno task --filter @zimme/bunny-ddns test && deno task --filter @zimme/create-bunny-ddns test",
+    "test": "deno test --allow-env --allow-read --allow-write --allow-run=deno,git scripts/*_test.ts && deno task --filter @zimme/bunny-ddns test && deno task --filter @zimme/bunny-gitops test && deno task --filter @zimme/bunny-edge-scripts test",
     "validate": "deno task doctor && deno ci && deno task commits:check && deno task ci",
     "validate:fast": "deno task agents:check && deno fmt --check && deno task spellcheck && deno task docs:lint && deno task workflows:check && deno task secrets:check && deno task shellcheck && deno lint && deno task check && deno task docs:check && deno task test",
-    "version:set": "deno run --allow-read=package.json,packages,examples/ddns-edge-script-repo/deno.json --allow-write=package.json,packages,examples/ddns-edge-script-repo/deno.json scripts/set_version.ts",
+    "version:set": "deno run --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-write=packages,examples/iac-repo/bunny-edge-scripts.json scripts/set_version.ts",
     "workflows:check": "deno run --allow-env --allow-read --allow-write scripts/check_workflows.ts"
   },
-  "exclude": [".devcontainer/.tmp"],
+  "exclude": [".devcontainer/.tmp", ".release"],
   "fmt": {
     "lineWidth": 80,
     "proseWrap": "always"
@@ -62,7 +62,7 @@
   "lint": {
     "exclude": [
       "packages/*/dist",
-      "examples/ddns-edge-script-repo/generated"
+      ".release"
     ]
   }
 }

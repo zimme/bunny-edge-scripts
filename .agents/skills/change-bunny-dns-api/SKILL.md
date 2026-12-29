@@ -5,8 +5,10 @@ description: Modify or review Bunny DNS zone discovery, record matching, record 
 
 # Change Bunny DNS API behavior
 
-1. Read the Bunny DNS API references in `README.md` and the current client logic
-   in `packages/bunny-ddns/src/app.js`.
+1. Read the Bunny DNS API and DDNS security references in
+   `packages/bunny-ddns/README.md`, `SECURITY.md`, and
+   `docs/rfcs/RFC-0001-ddns-http-and-bunny-dns-contract.md`, plus the current
+   client logic in `packages/bunny-ddns/src/app.js`.
 2. Verify current Bunny API behavior from primary documentation when changing
    endpoints, payloads, limits, or response handling.
 3. Preserve existing record settings and longest-zone matching. Reject ambiguous

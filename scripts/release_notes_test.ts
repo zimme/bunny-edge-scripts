@@ -85,7 +85,6 @@ Deno.test("renders accurate initial release history", async () => {
     .options({
       releaseCount: 0,
     })
-    .readPackage()
     .readRepository()
     .commits({ from: rootCommit, to: "HEAD" });
 

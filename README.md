@@ -1,139 +1,125 @@
 # Bunny Edge Scripts
 
-A Deno-first collection of independent, open-source
-[bunny.net Edge Scripts](https://bunny.net/edge-scripting/) and deployment
-tools. Each runtime package solves one edge use case and can be deployed without
-the others.
+A pure-Deno collection of open-source
+[bunny.net Edge Scripts](https://bunny.net/edge-scripting/), pull-based GitOps
+reconciliation, and declarative IaC tooling.
 
-> Registry installation requires a signed release. A source manifest at `0.0.0`
-> is an unreleased development version; verify the linked registry before
-> running a package command.
+> Registry/release installation requires a signed release (`MAJOR.MINOR.0`). A
+> source version of `0.0.0` denotes unreleased development code.
 
-## Catalog
+## Packages
 
-### Edge Scripts
+| Package                                                      | Purpose                                                                                            | Distribution                      |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [`packages/bunny-ddns`](packages/bunny-ddns)                 | Secure DynDNS-compatible Bunny DNS update handler.                                                 | GHCR OCI v1.1 + GitHub Releases   |
+| [`packages/bunny-gitops`](packages/bunny-gitops)             | Reusable GitHub webhook + OCI v1.1 pull core and Edge Script reconciler.                           | GHCR OCI v1.1 + GitHub Releases   |
+| [`packages/bunny-edge-scripts`](packages/bunny-edge-scripts) | Unified operator CLI (`bunny-edge-scripts`) for declarative IaC repos (`bunny-edge-scripts.json`). | Compiled binary + GitHub Releases |
 
-| Package                                    | Purpose                                                                                                                        | Registry                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| [`@zimme/bunny-ddns`](packages/bunny-ddns) | A secure DynDNS-compatible API for Bunny DNS. DDNS clients use a limited shared secret while the Bunny API key stays in Bunny. | [JSR](https://jsr.io/@zimme/bunny-ddns) / [npm](https://www.npmjs.com/package/@zimme/bunny-ddns) |
-
-### Tools
-
-| Package                                                  | Purpose                                                                                                                         | Registry                                                                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [`@zimme/create-bunny-ddns`](packages/create-bunny-ddns) | Generates a minimal, Deno-based repository for deploying the DDNS Edge Script through Bunny Git integration or a GitHub Action. | [JSR](https://jsr.io/@zimme/create-bunny-ddns) / [npm](https://www.npmjs.com/package/@zimme/create-bunny-ddns) |
-
-The DDNS script is not a reverse tunnel and does not provide NAT traversal. It
-is for services that are intentionally reachable through an inbound port but
-whose public IP address can change.
+The DDNS script is not a reverse tunnel and does not provide NAT traversal. See
+[ADR-0003](docs/decisions/ADR-0003-exclude-stateful-reverse-tunnels-from-edge-scripting.md)
+for why stateful reverse tunnels are excluded from Edge Scripting.
 
 ## Architecture And Governance
 
-- [Governance](GOVERNANCE.md): Human maintainer vs. AI agent decision boundaries
-  and stop conditions.
-- [Architecture Decisions](docs/decisions/README.md): MADR decision log for
-  runtime security, toolchain, and release conventions.
+- [Governance](GOVERNANCE.md): Human maintainer vs. AI agent decision
+  boundaries.
+- [Architecture Decisions](docs/decisions/README.md): MADR decision log,
+  including
+  [ADR-0004](docs/decisions/ADR-0004-declarative-iac-gitops-and-ghcr-oci-distribution.md)
+  (declarative multi-script IaC, pull-based GitOps, and GHCR OCI distribution).
 - [RFCs](docs/rfcs/README.md) and [Correctness Contract](docs/correctness.md):
   Runtime invariants, budget preflight, and security mutation witness rules.
 
-## DDNS Setup
+## Quick Start With AI
 
-For the complete runtime API, configuration, deployment settings, and DDNS
-client examples, read the
-[`@zimme/bunny-ddns` documentation](packages/bunny-ddns). For generator
-commands, options, output, and deployment modes, read the
-[`@zimme/create-bunny-ddns` documentation](packages/create-bunny-ddns).
+Start in an empty folder and paste one prompt into your coding agent:
 
-### From This Source Checkout
-
-To work from an unreleased source checkout, run the generator directly:
-
-```sh
-deno run --allow-read --allow-write --allow-run=deno \
-  packages/create-bunny-ddns/src/main.ts my-bunny-ddns \
-  --allowed-hosts home.example.com --no-install
+```text
+Set up bunny-ddns for vpn.example.com using a private GitHub IaC repo and my
+authorized bunny CLI profile.
 ```
 
-The generated project references the monorepo's current package version. Keep
-`--no-install` when that version is not present in the registries. Release
-preparation updates the generator default automatically.
-
-### Ask An AI Agent
-
-During source development, give an agent working from this checkout:
-
-> Set up Bunny DDNS for me in a new private GitHub repository named
-> `<repo-name>` using <https://github.com/zimme/bunny-edge-scripts>. Then verify
-> that the required package version is published, read and follow `AI_SETUP.md`,
-> and use the checked-out generator with `--no-install` if it is not. Never ask
-> for credentials or run `deno task provision`. Ask me for the hostname or zone
-> scope, complete every non-secret step, and stop for my Bunny dashboard or
-> private-terminal actions.
-
-For a published release, the preferred setup path is:
+Or add the skill first:
 
 ```sh
-deno create jsr:@zimme/create-bunny-ddns -- my-bunny-ddns
+npx skills add zimme/bunny-edge-scripts
 ```
 
-The npm compatibility forms will also be:
+Agents without a local clone can read `AGENTS.md` and
+`.agents/skills/setup-bunny-edge-scripts/SKILL.md` directly via `gh api` or raw
+GitHub URLs
+(`https://raw.githubusercontent.com/zimme/bunny-edge-scripts/main/`).
+
+## Quick Start (Consumer IaC Repo)
+
+1. Install the verified `bunny-edge-scripts` CLI (`scripts/install.sh` on
+   Linux/macOS, `scripts/install.ps1` on Windows). For prerelease `-rc.N`
+   builds, set `BUNNY_EDGE_SCRIPTS_VERSION=<version>` (GitHub `/releases/latest`
+   only resolves stable tags):
 
 ```sh
-npm exec @zimme/create-bunny-ddns
-npm init @zimme/bunny-ddns
+curl -fsSL https://raw.githubusercontent.com/zimme/bunny-edge-scripts/main/scripts/install.sh \
+  | BUNNY_EDGE_SCRIPTS_VERIFY_ATTESTATION=1 sh
 ```
+
+2. Scaffold a declarative multi-script IaC repo (see
+   [`examples/iac-repo`](examples/iac-repo)):
+
+```sh
+bunny-edge-scripts --scaffold my-bunny-edge-scripts \
+  --repo owner/my-bunny-edge-scripts \
+  --allowed-hosts home.example.com \
+  --zone-ids 123456
+```
+
+3. Validate offline:
+
+```sh
+bunny-edge-scripts --validate my-bunny-edge-scripts/bunny-edge-scripts.json --json
+```
+
+4. After authenticating your `bunny` CLI profile, bootstrap Bunny resources and
+   the pull-based GitOps deployer (add `--public-repo` when public; private
+   repos capture a read-only GitHub token via a one-shot local loopback browser
+   form):
+
+```sh
+bunny-edge-scripts --initial-setup \
+  --manifest my-bunny-edge-scripts/bunny-edge-scripts.json \
+  --bunny-profile <profile> \
+  --json
+```
+
+See [AI_SETUP.md](AI_SETUP.md) for the agent-assisted workflow and leak-free
+DDNS client-secret sinks.
 
 ## Security Model
 
-- The Bunny API key remains a Bunny Environment Secret. Use
-  [explicit zone IDs](packages/bunny-ddns#use-a-key-scoped-to-selected-dns-zones)
-  to support a runtime key scoped to selected zones without account-wide
-  discovery.
-- `DDNS_CLIENTS` gives every client its own username, long random secrets, and
-  hostname or zone scope; global authorization remains an upper bound.
-- HTTPS and HTTP Basic Auth are required by default.
-- Update addresses must be explicit request parameters; forwarding headers are
-  never trusted as the DNS mutation value.
-- Hostname and zone allow lists scope authority. When both are configured, a
-  request must match both lists.
-- Deny lists always win.
-- With no allow list, account-wide access requires the explicit
-  `DDNS_ALLOW_ALL_HOSTS=true` acknowledgement and client `allowAllHosts=true`.
-- Ambiguous multi-record sets are rejected by default.
+- Zero Bunny API keys or deploy keys reside in GitHub Actions.
+- Consumer `bunny-edge-scripts.json` manifests contain only digest-pinned GHCR
+  OCI artifact references and non-secret variables.
+- The GitOps deployer authenticates webhooks via HMAC-SHA256, rejects replays,
+  verifies manifest and blob SHA-256 digests, enforces an allow-list of target
+  script IDs, and refuses to modify itself.
+- DDNS clients use individually scoped `DDNS_CLIENTS` credentials delivered only
+  through fixed non-echoing sinks (`file`, `ssh`, `pass`, `op`, `keychain`, or
+  private `terminal`).
 
-Every update reads the current Bunny DNS records. Configure clients to send
-periodic updates even when their public IP is unchanged so externally changed or
-deleted records can be reconciled. The health endpoint checks the handler; it
-does not establish DNS correctness or service reachability.
-
-See [SECURITY.md](SECURITY.md) for the threat model and credential-safe agent
-workflow.
+See [SECURITY.md](SECURITY.md) for details.
 
 ## Development
 
-The development environment is native Docker Compose; Dev Container tooling is
-optional and attaches to the same service:
+The development environment is native Docker Compose with pure Deno, `gh`,
+`copilot`, `oras`, and `shellcheck`:
 
 ```sh
-docker compose -f .devcontainer/compose.yaml up --build --detach --wait development
-docker compose -f .devcontainer/compose.yaml exec --user vscode development deno task validate
-docker compose -f .devcontainer/compose.yaml down
-```
-
-Equivalent Deno task aliases are available when Deno is installed on the host:
-
-```sh
+sh .devcontainer/initialize.sh
 deno task devcontainer:up
 deno task devcontainer:exec deno task validate
 deno task devcontainer:down
 ```
 
-`deno task validate` is the complete local and CI check. Deno is the repository
-toolchain; Node and npm are retained only to validate and publish npm artifacts.
-Releases use [Compatible Versioning](https://gitlab.com/staltz/comver):
-compatible changes increment `MINOR`, incompatible changes increment `MAJOR`,
-and `PATCH` is always zero. See [CONTRIBUTING.md](CONTRIBUTING.md) and
-[RELEASING.md](RELEASING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASING.md](RELEASING.md).
 
 ## License
 

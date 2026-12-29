@@ -1,14 +1,27 @@
 import { parse as parseYaml } from "yaml";
 import {
-  defaultOptions,
-  scaffoldProject,
-} from "../packages/create-bunny-ddns/src/mod.ts";
-import { verifyPackageDeclarations } from "./verify_dts.ts";
+  defaultScaffoldOptions,
+  scaffoldIacRepo,
+} from "../packages/bunny-edge-scripts/src/scaffold.ts";
+import { validateIacManifest } from "../packages/bunny-gitops/src/manifest.ts";
+import {
+  DEFAULT_MUTATION_WITNESSES,
+  GITOPS_MUTATION_WITNESSES,
+} from "./check_mutations.ts";
+import {
+  cliVersionSource,
+  exampleManifestPath,
+  versionManifestPaths,
+} from "./release_version.ts";
 
 export interface CheckDocsOptions {
   rootDir?: string;
-  verifyDts?: boolean;
   verifyExampleSync?: boolean;
+  verifyStaleRefs?: boolean;
+  verifyVersionParity?: boolean;
+  verifyToolchainSync?: boolean;
+  verifyWitnessParity?: boolean;
+  verifyAgentPaths?: boolean;
 }
 
 export interface CheckDocsReport {
@@ -31,8 +44,8 @@ const EXCLUDED_DIR_PREFIXES = [
 
 const EXCLUDED_GENERATED_PREFIXES = [
   "packages/bunny-ddns/dist/",
-  "packages/create-bunny-ddns/dist/",
-  "examples/ddns-edge-script-repo/generated/",
+  "packages/bunny-gitops/dist/",
+  "packages/bunny-edge-scripts/dist/",
 ];
 
 const TEXT_EXTENSIONS = new Set([
@@ -65,6 +78,26 @@ const STALE_BRANDING_REGEX = new RegExp(
   "i",
 );
 
+const STALE_PRE_ADR0004_PATTERNS: readonly RegExp[] = [
+  /create-bunny-ddns/,
+  /examples\/ddns-edge-script-repo/,
+  /\bverify_dts\b/,
+  /\bverify_npm_packages\b/,
+  /\bbuild_npm_package\b/,
+  /\bpublish_packages\b/,
+  /\bdeno task provision\b/,
+  /jsr\.io\/@zimme/,
+  /npmjs\.com\/package\/@zimme/,
+  /jsr:@zimme\//,
+  /npm:@zimme\//,
+];
+
+const STALE_REF_EXEMPT_PREFIXES = [
+  "docs/decisions/",
+  "docs/rfcs/",
+  "docs/experiments/",
+];
+
 const ADR_STATUSES = new Set(["draft", "accepted", "deprecated", "superseded"]);
 const RFC_STATUSES = new Set([
   "draft",
@@ -85,9 +118,11 @@ const REQUIRED_RFC_HEADINGS = [
   "Evidence",
 ];
 
+const AGENT_REPO_PATH_RE =
+  /^(?:docs|\.agents|packages|scripts|\.github|examples)\/\S*$/;
+
 if (import.meta.main) {
-  const verifyDts = !Deno.args.includes("--skip-dts");
-  const report = await checkDocs({ verifyDts });
+  const report = await checkDocs();
   if (report.errors.length > 0) {
     for (const error of report.errors) {
       console.error(`ERROR: ${error}`);
@@ -103,8 +138,12 @@ export async function checkDocs(
   options: CheckDocsOptions = {},
 ): Promise<CheckDocsReport> {
   const rootDir = normalizeRootDir(options.rootDir ?? defaultRootDir());
-  const verifyDts = options.verifyDts ?? true;
   const verifyExampleSync = options.verifyExampleSync ?? true;
+  const verifyStaleRefs = options.verifyStaleRefs ?? true;
+  const verifyVersionParity = options.verifyVersionParity ?? true;
+  const verifyToolchainSync = options.verifyToolchainSync ?? true;
+  const verifyWitnessParity = options.verifyWitnessParity ?? true;
+  const verifyAgentPaths = options.verifyAgentPaths ?? true;
   const errors: string[] = [];
 
   const allFiles = await listRepoFiles(rootDir);
@@ -156,16 +195,24 @@ export async function checkDocs(
     await checkExampleTemplateSync(rootDir, errors);
   }
 
-  if (verifyDts) {
-    try {
-      await verifyPackageDeclarations({ rootDir });
-    } catch (error) {
-      errors.push(
-        `Declaration sync failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
+  if (verifyStaleRefs) {
+    await checkStalePreAdr0004Refs(rootDir, allFiles, errors);
+  }
+
+  if (verifyVersionParity) {
+    await checkLockstepVersionParity(rootDir, allFiles, errors);
+  }
+
+  if (verifyToolchainSync) {
+    await checkToolchainSync(rootDir, errors);
+  }
+
+  if (verifyWitnessParity) {
+    await checkCorrectnessWitnessParity(rootDir, errors);
+  }
+
+  if (verifyAgentPaths) {
+    await checkAgentInlineCodePaths(rootDir, markdownFiles, allFiles, errors);
   }
 
   return {
@@ -782,192 +829,343 @@ async function checkExampleTemplateSync(
   rootDir: string,
   errors: string[],
 ): Promise<void> {
-  const exampleDir = joinPath(rootDir, "examples/ddns-edge-script-repo");
+  const exampleDir = joinPath(rootDir, "examples/iac-repo");
   try {
     const stat = await Deno.stat(exampleDir);
     if (!stat.isDirectory) {
-      errors.push("examples/ddns-edge-script-repo is missing.");
+      errors.push("examples/iac-repo is missing.");
       return;
     }
   } catch {
-    errors.push("examples/ddns-edge-script-repo is missing.");
+    errors.push("examples/iac-repo is missing.");
+    return;
+  }
+
+  let exampleManifest: Record<string, unknown>;
+  try {
+    const raw = JSON.parse(
+      await Deno.readTextFile(joinPath(exampleDir, "bunny-edge-scripts.json")),
+    ) as unknown;
+    validateIacManifest(raw);
+    exampleManifest = raw as Record<string, unknown>;
+  } catch (error) {
+    errors.push(
+      `examples/iac-repo/bunny-edge-scripts.json is invalid: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
     return;
   }
 
   const tempDir = await Deno.makeTempDir({ prefix: "bunny-check-docs-" });
   try {
-    await scaffoldProject({
-      ...defaultOptions(),
-      projectName: "ddns-edge-script-repo",
+    const scripts = exampleManifest.scripts as Array<{
+      version?: string;
+      digest?: string;
+      variables?: Record<string, string>;
+    }>;
+    const firstScript = scripts[0] ?? {};
+    const vars = firstScript.variables ?? {};
+    await scaffoldIacRepo({
+      ...defaultScaffoldOptions(),
       directory: tempDir,
-      allowedHosts: "home.example.com",
-      deployMode: "github-action",
-      dryRun: false,
-      installDependencies: false,
+      repo: String(exampleManifest.repo),
+      allowedHosts: vars.DDNS_ALLOWED_HOSTS ?? "",
+      allowedZones: vars.DDNS_ALLOWED_ZONES ?? "",
+      zoneIds: vars.DDNS_ZONE_IDS ?? "",
+      allowAllHosts: vars.DDNS_ALLOW_ALL_HOSTS === "true",
+      ddnsVersion: firstScript.version,
+      ddnsDigest: firstScript.digest,
+      force: true,
     });
 
     for (
       const exactFile of [
-        ".github/workflows/deploy.yml",
-        ".tool-versions",
+        "bunny-edge-scripts.json",
+        ".github/workflows/check.yml",
+        ".gitignore",
         "LICENSE",
+        "AGENTS.md",
+        ".agents/skills/setup-bunny-edge-scripts/SKILL.md",
+        "README.md",
       ]
     ) {
-      const exampleContent = (await Deno.readTextFile(
-        joinPath(exampleDir, exactFile),
-      )).replaceAll("\r\n", "\n");
+      let exampleContent = "";
+      try {
+        exampleContent = (await Deno.readTextFile(
+          joinPath(exampleDir, exactFile),
+        )).replaceAll("\r\n", "\n");
+      } catch {
+        errors.push(`examples/iac-repo/${exactFile} is missing.`);
+        continue;
+      }
       const generatedContent = (await Deno.readTextFile(
         joinPath(tempDir, exactFile),
       )).replaceAll("\r\n", "\n");
       if (exampleContent !== generatedContent) {
         errors.push(
-          `examples/ddns-edge-script-repo/${exactFile} drifted from create-bunny-ddns scaffoldProject output.`,
-        );
-      }
-    }
-
-    const exampleDeno = JSON.parse(
-      await Deno.readTextFile(joinPath(exampleDir, "deno.json")),
-    ) as {
-      imports?: Record<string, string>;
-      tasks?: Record<string, string>;
-    };
-    const generatedDeno = JSON.parse(
-      await Deno.readTextFile(joinPath(tempDir, "deno.json")),
-    ) as {
-      imports?: Record<string, string>;
-      tasks?: Record<string, string>;
-    };
-
-    for (
-      const pkg of [
-        "@bunny.net/edgescript-sdk",
-        "@zimme/bunny-ddns",
-      ]
-    ) {
-      if (exampleDeno.imports?.[pkg] !== generatedDeno.imports?.[pkg]) {
-        errors.push(
-          `examples/ddns-edge-script-repo/deno.json import "${pkg}" drifted (${
-            exampleDeno.imports?.[pkg]
-          } vs ${generatedDeno.imports?.[pkg]}).`,
-        );
-      }
-    }
-    for (const task of ["build", "fmt", "lint"]) {
-      if (exampleDeno.tasks?.[task] !== generatedDeno.tasks?.[task]) {
-        errors.push(
-          `examples/ddns-edge-script-repo/deno.json task "${task}" drifted from scaffold.`,
-        );
-      }
-    }
-    if (exampleDeno.tasks?.check !== "deno check script.ts") {
-      errors.push(
-        `examples/ddns-edge-script-repo/deno.json task "check" must equal "deno check script.ts".`,
-      );
-    }
-    if (exampleDeno.tasks?.ci !== generatedDeno.tasks?.ci) {
-      errors.push(
-        `examples/ddns-edge-script-repo/deno.json task "ci" drifted from scaffold.`,
-      );
-    }
-
-    const exampleScript = (await Deno.readTextFile(
-      joinPath(exampleDir, "script.ts"),
-    ))
-      .replaceAll("\r\n", "\n")
-      .replace(/^\/\/\/\s*<reference path="\.\/bunny-sdk\.d\.ts" \/>\n+/, "")
-      .trim();
-    const generatedScript = (await Deno.readTextFile(
-      joinPath(tempDir, "script.ts"),
-    ))
-      .replaceAll("\r\n", "\n")
-      .trim();
-    if (exampleScript !== generatedScript) {
-      errors.push(
-        "examples/ddns-edge-script-repo/script.ts drifted from scaffold script.ts.",
-      );
-    }
-
-    const exampleIgnore = normalizeLineSet(
-      await Deno.readTextFile(joinPath(exampleDir, ".gitignore")),
-    );
-    const generatedIgnore = normalizeLineSet(
-      await Deno.readTextFile(joinPath(tempDir, ".gitignore")),
-    );
-    const requiredIgnoreEntries = [
-      "generated/",
-      "node_modules/",
-      ".bunny/",
-      ".env",
-      ".env.*",
-      "!.env.example",
-    ];
-    for (const entry of requiredIgnoreEntries) {
-      if (!exampleIgnore.has(entry) || !generatedIgnore.has(entry)) {
-        errors.push(
-          `examples/ddns-edge-script-repo/.gitignore or scaffold .gitignore is missing required entry "${entry}".`,
-        );
-      }
-    }
-    for (const entry of exampleIgnore) {
-      if (!generatedIgnore.has(entry)) {
-        errors.push(
-          `examples/ddns-edge-script-repo/.gitignore entry "${entry}" is missing from scaffold .gitignore.`,
-        );
-      }
-    }
-
-    const exampleEnv = (await Deno.readTextFile(
-      joinPath(exampleDir, ".env.example"),
-    )).replaceAll("\r\n", "\n");
-    const envMap = parseEnvAssignments(exampleEnv);
-    if (envMap.get("BUNNY_API_KEY") !== "") {
-      errors.push(
-        "examples/ddns-edge-script-repo/.env.example must keep BUNNY_API_KEY= empty.",
-      );
-    }
-    if (envMap.get("DDNS_CLIENTS") !== "") {
-      errors.push(
-        "examples/ddns-edge-script-repo/.env.example must keep DDNS_CLIENTS= empty.",
-      );
-    }
-    if (envMap.get("DDNS_ALLOW_ALL_HOSTS") !== "false") {
-      errors.push(
-        "examples/ddns-edge-script-repo/.env.example must keep DDNS_ALLOW_ALL_HOSTS=false.",
-      );
-    }
-    for (
-      const requiredKey of [
-        "DDNS_ALLOWED_HOSTS",
-        "DDNS_ALLOWED_ZONES",
-      ]
-    ) {
-      if (!envMap.has(requiredKey)) {
-        errors.push(
-          `examples/ddns-edge-script-repo/.env.example must declare ${requiredKey}.`,
-        );
-      }
-    }
-    if (!exampleEnv.includes("DDNS_ZONE_IDS")) {
-      errors.push(
-        "examples/ddns-edge-script-repo/.env.example must document DDNS_ZONE_IDS.",
-      );
-    }
-    for (
-      const forbidden of [
-        "DDNS_SHARED_SECRET",
-        "DDNS_SHARED_SECRETS",
-        "DDNS_USERNAME",
-      ]
-    ) {
-      if (new RegExp(`^\\s*#?\\s*${forbidden}\\s*=`, "m").test(exampleEnv)) {
-        errors.push(
-          `examples/ddns-edge-script-repo/.env.example must not contain legacy ${forbidden}.`,
+          `examples/iac-repo/${exactFile} drifted from bunny-edge-scripts scaffold output.`,
         );
       }
     }
   } finally {
     await Deno.remove(tempDir, { recursive: true });
+  }
+}
+
+function isStaleRefScannedFile(relPath: string): boolean {
+  if (!isTextFile(relPath)) {
+    return false;
+  }
+  if (
+    STALE_REF_EXEMPT_PREFIXES.some((prefix) => relPath.startsWith(prefix)) ||
+    relPath.startsWith("scripts/check_docs")
+  ) {
+    return false;
+  }
+  return relPath.endsWith(".md") ||
+    relPath.startsWith(".agents/skills/") ||
+    relPath.startsWith(".github/") ||
+    relPath.startsWith("examples/");
+}
+
+async function checkStalePreAdr0004Refs(
+  rootDir: string,
+  allFiles: string[],
+  errors: string[],
+): Promise<void> {
+  for (const relPath of allFiles) {
+    if (!isStaleRefScannedFile(relPath)) {
+      continue;
+    }
+    const content = await Deno.readTextFile(joinPath(rootDir, relPath));
+    for (const pattern of STALE_PRE_ADR0004_PATTERNS) {
+      const match = content.match(pattern);
+      if (match) {
+        errors.push(
+          `${relPath}: contains stale pre-ADR-0004 reference "${match[0]}".`,
+        );
+      }
+    }
+  }
+}
+
+async function checkLockstepVersionParity(
+  rootDir: string,
+  allFiles: string[],
+  errors: string[],
+): Promise<void> {
+  const packageManifests = new Set<string>(versionManifestPaths);
+  for (const relPath of allFiles) {
+    if (/^packages\/[^/]+\/deno\.json$/.test(relPath)) {
+      packageManifests.add(relPath);
+    }
+  }
+
+  const observed: Array<{ source: string; version: string }> = [];
+
+  for (const manifestPath of [...packageManifests].sort()) {
+    try {
+      const parsed = JSON.parse(
+        await Deno.readTextFile(joinPath(rootDir, manifestPath)),
+      ) as { version?: unknown };
+      if (typeof parsed.version !== "string" || !parsed.version.trim()) {
+        errors.push(`${manifestPath}: missing string "version" field.`);
+      } else {
+        observed.push({ source: manifestPath, version: parsed.version });
+      }
+    } catch {
+      errors.push(`${manifestPath}: missing or invalid package manifest.`);
+    }
+  }
+
+  try {
+    const cliSource = await Deno.readTextFile(
+      joinPath(rootDir, cliVersionSource),
+    );
+    const match = cliSource.match(/export const RELEASE_VERSION = "([^"]+)";/);
+    if (!match) {
+      errors.push(`${cliVersionSource}: missing RELEASE_VERSION constant.`);
+    } else {
+      observed.push({ source: cliVersionSource, version: match[1] });
+    }
+  } catch {
+    errors.push(`${cliVersionSource}: missing CLI version source.`);
+  }
+
+  try {
+    const example = JSON.parse(
+      await Deno.readTextFile(joinPath(rootDir, exampleManifestPath)),
+    ) as { scripts?: Array<{ name?: string; version?: unknown }> };
+    if (!Array.isArray(example.scripts) || example.scripts.length === 0) {
+      errors.push(
+        `${exampleManifestPath}: missing non-empty scripts array for version parity check.`,
+      );
+    } else {
+      for (const [index, script] of example.scripts.entries()) {
+        if (typeof script?.version !== "string" || !script.version.trim()) {
+          errors.push(
+            `${exampleManifestPath}: script[${index}] missing string "version".`,
+          );
+        } else {
+          observed.push({
+            source: `${exampleManifestPath}#scripts[${index}]`,
+            version: script.version,
+          });
+        }
+      }
+    }
+  } catch {
+    errors.push(`${exampleManifestPath}: missing or invalid example manifest.`);
+  }
+
+  if (observed.length === 0) {
+    return;
+  }
+  const canonical = observed[0].version;
+  for (const entry of observed.slice(1)) {
+    if (entry.version !== canonical) {
+      errors.push(
+        `Lockstep version mismatch: ${entry.source} has "${entry.version}" while ${
+          observed[0].source
+        } has "${canonical}".`,
+      );
+    }
+  }
+}
+
+async function checkToolchainSync(
+  rootDir: string,
+  errors: string[],
+): Promise<void> {
+  const toolVersions = new Map<string, string>();
+  try {
+    const content = await Deno.readTextFile(
+      joinPath(rootDir, ".tool-versions"),
+    );
+    for (const line of content.replaceAll("\r\n", "\n").split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) {
+        continue;
+      }
+      const match = trimmed.match(/^([a-z0-9_-]+)\s+(\S+)$/);
+      if (match) {
+        toolVersions.set(match[1], match[2]);
+      }
+    }
+  } catch {
+    errors.push(".tool-versions: missing file.");
+    return;
+  }
+
+  const requiredTools = [
+    ["deno", "DENO_VERSION"],
+    ["gh", "GH_VERSION"],
+    ["copilot", "COPILOT_VERSION"],
+    ["oras", "ORAS_VERSION"],
+  ] as const;
+
+  for (const [tool] of requiredTools) {
+    if (!toolVersions.has(tool)) {
+      errors.push(`.tool-versions: missing "${tool}" entry.`);
+    }
+  }
+
+  try {
+    const dockerfile = await Deno.readTextFile(
+      joinPath(rootDir, ".devcontainer/Dockerfile"),
+    );
+    for (const [tool, argName] of requiredTools) {
+      const match = dockerfile.match(
+        new RegExp(`^\\s*ARG\\s+${argName}=["']?([^\\s"']+)["']?\\s*$`, "m"),
+      );
+      if (!match) {
+        errors.push(`.devcontainer/Dockerfile: missing ARG ${argName}.`);
+        continue;
+      }
+      const expected = toolVersions.get(tool);
+      if (expected && match[1] !== expected) {
+        errors.push(
+          `Toolchain version mismatch: .devcontainer/Dockerfile ${argName}=${
+            match[1]
+          } does not match .tool-versions ${tool}=${expected}.`,
+        );
+      }
+    }
+  } catch {
+    errors.push(".devcontainer/Dockerfile: missing file.");
+  }
+
+  try {
+    const composeRaw = await Deno.readTextFile(
+      joinPath(rootDir, ".devcontainer/compose.yaml"),
+    );
+    const compose = parseYaml(composeRaw) as {
+      services?: {
+        development?: {
+          build?: { args?: Record<string, unknown> };
+        };
+      };
+    };
+    const composeDeno = compose?.services?.development?.build?.args
+      ?.DENO_VERSION;
+    if (composeDeno === undefined || composeDeno === null) {
+      errors.push(
+        ".devcontainer/compose.yaml: missing services.development.build.args.DENO_VERSION.",
+      );
+    } else {
+      const expectedDeno = toolVersions.get("deno");
+      if (expectedDeno && String(composeDeno) !== expectedDeno) {
+        errors.push(
+          `Toolchain version mismatch: .devcontainer/compose.yaml DENO_VERSION=${
+            String(composeDeno)
+          } does not match .tool-versions deno=${expectedDeno}.`,
+        );
+      }
+    }
+  } catch {
+    errors.push(".devcontainer/compose.yaml: missing or invalid YAML.");
+  }
+}
+
+async function checkCorrectnessWitnessParity(
+  rootDir: string,
+  errors: string[],
+): Promise<void> {
+  let content: string;
+  try {
+    content = await Deno.readTextFile(joinPath(rootDir, "docs/correctness.md"));
+  } catch {
+    errors.push("docs/correctness.md: missing file.");
+    return;
+  }
+
+  const expectedDdnsCount =
+    `DDNS witnesses (${DEFAULT_MUTATION_WITNESSES.length})`;
+  if (!content.includes(expectedDdnsCount)) {
+    errors.push(
+      `docs/correctness.md: must declare exact count "${expectedDdnsCount}".`,
+    );
+  }
+  const expectedGitopsCount =
+    `GitOps witnesses (${GITOPS_MUTATION_WITNESSES.length})`;
+  if (!content.includes(expectedGitopsCount)) {
+    errors.push(
+      `docs/correctness.md: must declare exact count "${expectedGitopsCount}".`,
+    );
+  }
+
+  for (
+    const witness of [
+      ...DEFAULT_MUTATION_WITNESSES,
+      ...GITOPS_MUTATION_WITNESSES,
+    ]
+  ) {
+    if (!content.includes(`\`${witness.name}\``)) {
+      errors.push(
+        `docs/correctness.md: missing mutation witness reference \`${witness.name}\`.`,
+      );
+    }
   }
 }
 
@@ -1045,6 +1243,110 @@ function stripFencedCodeBlocks(content: string): string {
   }
 
   return out.join("\n");
+}
+
+function isAgentPathCheckedFile(relPath: string): boolean {
+  return relPath === "AGENTS.md" ||
+    (relPath.endsWith("/AGENTS.md") && !relPath.startsWith("examples/")) ||
+    (relPath.startsWith(".agents/") && relPath.endsWith(".md"));
+}
+
+async function checkAgentInlineCodePaths(
+  rootDir: string,
+  markdownFiles: string[],
+  allFiles: string[],
+  errors: string[],
+): Promise<void> {
+  const repoFiles = new Set(allFiles);
+  const repoDirs = new Set<string>();
+  for (const file of allFiles) {
+    let dir = dirname(file);
+    while (dir !== ".") {
+      repoDirs.add(dir);
+      dir = dirname(dir);
+    }
+  }
+
+  for (const relPath of markdownFiles) {
+    if (!isAgentPathCheckedFile(relPath)) {
+      continue;
+    }
+    const rawContent = await Deno.readTextFile(joinPath(rootDir, relPath));
+    const stripped = stripFencedCodeBlocks(rawContent.replaceAll("\r\n", "\n"));
+    for (const span of extractInlineCodeSpans(stripped)) {
+      const candidate = span.text.trim();
+      if (!AGENT_REPO_PATH_RE.test(candidate)) {
+        continue;
+      }
+      if (
+        candidate.includes("*") ||
+        candidate.includes("<") ||
+        candidate.includes(">") ||
+        candidate.includes("NNNN")
+      ) {
+        continue;
+      }
+      const isDirectoryRef = candidate.endsWith("/");
+      const normalized = candidate.replace(/\/+$/, "");
+      const segments = normalized.split("/");
+      if (segments.some((segment) => segment === "." || segment === "..")) {
+        errors.push(
+          `${relPath}:${span.line}: inline-code path must not contain "." or ".." segments: \`${candidate}\`.`,
+        );
+        continue;
+      }
+      if (isDirectoryRef) {
+        if (!repoDirs.has(normalized)) {
+          errors.push(
+            `${relPath}:${span.line}: broken inline-code repository path \`${candidate}\` (missing ${normalized}).`,
+          );
+        }
+      } else if (!repoFiles.has(normalized) && !repoDirs.has(normalized)) {
+        errors.push(
+          `${relPath}:${span.line}: broken inline-code repository path \`${candidate}\` (missing ${normalized}).`,
+        );
+      }
+    }
+  }
+}
+
+function extractInlineCodeSpans(
+  content: string,
+): Array<{ text: string; line: number }> {
+  const spans: Array<{ text: string; line: number }> = [];
+  let line = 1;
+  let index = 0;
+
+  while (index < content.length) {
+    if (content[index] === "`") {
+      let tickCount = 0;
+      while (content[index + tickCount] === "`") {
+        tickCount += 1;
+      }
+      const closer = "`".repeat(tickCount);
+      const end = content.indexOf(closer, index + tickCount);
+      if (end >= 0) {
+        const startLine = line;
+        const inner = content.slice(index + tickCount, end);
+        spans.push({ text: inner, line: startLine });
+        for (let i = 0; i < inner.length; i += 1) {
+          if (inner[i] === "\n") {
+            line += 1;
+          }
+        }
+        index = end + tickCount;
+        continue;
+      }
+      index += tickCount;
+      continue;
+    }
+    if (content[index] === "\n") {
+      line += 1;
+    }
+    index += 1;
+  }
+
+  return spans;
 }
 
 function stripInlineCode(content: string): string {
@@ -1203,31 +1505,6 @@ function isTextFile(relPath: string): boolean {
     }
   }
   return false;
-}
-
-function normalizeLineSet(content: string): Set<string> {
-  return new Set(
-    content
-      .replaceAll("\r\n", "\n")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean),
-  );
-}
-
-function parseEnvAssignments(content: string): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue;
-    }
-    const eq = trimmed.indexOf("=");
-    if (eq > 0) {
-      map.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1).trim());
-    }
-  }
-  return map;
 }
 
 function defaultRootDir(): string {

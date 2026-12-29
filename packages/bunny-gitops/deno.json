@@ -1,0 +1,12 @@
+{
+  "name": "@zimme/bunny-gitops",
+  "version": "0.0.0",
+  "exports": {
+    ".": "./src/mod.ts"
+  },
+  "tasks": {
+    "build": "deno bundle --external @bunny.net/edgescript-sdk src/main.ts -o dist/bunny-gitops.js",
+    "check": "deno check src/main.ts src/mod.ts src/core.ts src/manifest.ts src/reconciler.ts tests/*.ts",
+    "test": "deno test --allow-net=none tests"
+  }
+}

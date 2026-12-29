@@ -14,17 +14,13 @@ import {
 } from "./release_version.ts";
 
 export function findPreviousReleaseTag(
-  tags: string[],
+  mergedTags: Iterable<string>,
   currentTag: string,
 ): string | undefined {
-  return findLatestReleaseVersion(tags, currentTag);
+  return findLatestReleaseVersion(mergedTags, currentTag);
 }
 
 if (import.meta.main) {
-  await main();
-}
-
-async function main(): Promise<void> {
   const tag = Deno.env.get("RELEASE_TAG")?.trim();
   const dryRun = Deno.args.length === 1 && Deno.args[0] === "--dry-run";
   if (Deno.args.length > (dryRun ? 1 : 0)) {
@@ -70,6 +66,19 @@ async function main(): Promise<void> {
     Deno.exit(0);
   }
 
+  const assets = [`${changelogPath}#CHANGELOG.md`];
+  try {
+    for await (const entry of Deno.readDir(".release/artifacts")) {
+      if (entry.isFile) {
+        assets.push(`.release/artifacts/${entry.name}`);
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) {
+      throw error;
+    }
+  }
+
   const args = [
     "release",
     "create",
@@ -79,7 +88,7 @@ async function main(): Promise<void> {
     tag,
     "--notes-file",
     notesPath,
-    `${changelogPath}#CHANGELOG.md`,
+    ...assets,
   ];
   args.push(tag.includes("-") ? "--prerelease" : "--latest");
 

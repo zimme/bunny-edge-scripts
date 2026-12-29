@@ -1,11 +1,13 @@
-# Security gates, governance, runtime/generator sources, and deployment surfaces.
+# Security gates, governance, agent instructions, and public runtime surfaces.
 /.github/workflows/ @zimme
+/.devcontainer/ @zimme
+/.githooks/ @zimme
 /scripts/ @zimme
-/AGENTS.md @zimme
 /GOVERNANCE.md @zimme
+/AGENTS.md @zimme
 /docs/AGENTS.md @zimme
-/docs/decisions/ @zimme
 /.agents/skills/ @zimme
 /packages/bunny-ddns/src/ @zimme
-/packages/create-bunny-ddns/src/ @zimme
-/examples/ddns-edge-script-repo/ @zimme
+/packages/bunny-gitops/src/ @zimme
+/packages/bunny-edge-scripts/src/ @zimme
+/examples/iac-repo/ @zimme

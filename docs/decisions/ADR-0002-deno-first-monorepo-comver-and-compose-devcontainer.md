@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: "Deno-First Monorepo, Lockstep ComVer, And Compose Dev Container"
-status: accepted
+status: superseded
 type: architecture
 created: 2026-12-29
 updated: 2026-12-29
@@ -10,7 +10,7 @@ authors:
 approvers:
   - { name: "zimme", role: human }
 supersedes: []
-superseded-by: ""
+superseded-by: "ADR-0004"
 ---
 
 # ADR-0002: Deno-First Monorepo, Lockstep ComVer, And Compose Dev Container

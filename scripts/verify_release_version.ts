@@ -61,7 +61,7 @@ if (Deno.env.get("CI") === "true") {
   await assertGitHubVerifiedTag(tag);
 }
 
-console.log(`Release tag ${tag} matches the root and all package versions.`);
+console.log(`Release tag ${tag} matches all package and manifest versions.`);
 
 async function gitOutput(args: string[]): Promise<string> {
   const output = await new Deno.Command("git", {

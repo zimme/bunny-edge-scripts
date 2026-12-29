@@ -3,10 +3,10 @@ import {
   assertComVerHistory,
   assertManifestVersions,
   assertReleaseVersion,
+  cliVersionSource,
   compareReleaseVersions,
-  exampleImportMapPath,
+  exampleManifestPath,
   findLatestReleaseVersion,
-  generatorVersionSource,
   hasBreakingChange,
   versionManifestPaths,
 } from "./release_version.ts";
@@ -184,7 +184,7 @@ Deno.test("validates ComVer against the latest reachable release", async () => {
   }
 });
 
-Deno.test("release manifests include the generator's scaffold version", async () => {
+Deno.test("release manifests include CLI version source", async () => {
   const files = new Map<string, string>(
     versionManifestPaths.map((path) => [
       path,
@@ -192,15 +192,13 @@ Deno.test("release manifests include the generator's scaffold version", async ()
     ]),
   );
   files.set(
-    generatorVersionSource,
-    'const DEFAULT_PACKAGE_VERSION = "^1.2.0";',
+    cliVersionSource,
+    'export const RELEASE_VERSION = "1.2.0";',
   );
   files.set(
-    exampleImportMapPath,
+    exampleManifestPath,
     JSON.stringify({
-      imports: {
-        "@zimme/bunny-ddns": "jsr:@zimme/bunny-ddns@^1.2.0",
-      },
+      scripts: [{ version: "1.2.0" }],
     }),
   );
 
@@ -213,8 +211,8 @@ Deno.test("release manifests include the generator's scaffold version", async ()
   });
 
   files.set(
-    generatorVersionSource,
-    'const DEFAULT_PACKAGE_VERSION = "^1.0.0";',
+    cliVersionSource,
+    'export const RELEASE_VERSION = "1.0.0";',
   );
   try {
     await assertManifestVersions(
@@ -224,16 +222,16 @@ Deno.test("release manifests include the generator's scaffold version", async ()
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message.includes("default package version")
+      error.message.includes("RELEASE_VERSION")
     ) {
       return;
     }
     throw error;
   }
-  throw new Error("Expected a stale scaffold package version to be rejected.");
+  throw new Error("Expected a stale CLI version source to be rejected.");
 });
 
-Deno.test("release manifests reject a stale checked example import", async () => {
+Deno.test("release manifests reject a stale checked example manifest", async () => {
   const files = new Map<string, string>(
     versionManifestPaths.map((path) => [
       path,
@@ -241,15 +239,40 @@ Deno.test("release manifests reject a stale checked example import", async () =>
     ]),
   );
   files.set(
-    generatorVersionSource,
-    'const DEFAULT_PACKAGE_VERSION = "^1.2.0";',
+    cliVersionSource,
+    'export const RELEASE_VERSION = "1.2.0";',
   );
   files.set(
-    exampleImportMapPath,
+    exampleManifestPath,
     JSON.stringify({
-      imports: {
-        "@zimme/bunny-ddns": "jsr:@zimme/bunny-ddns@^1.0.0",
-      },
+      scripts: [{ version: "1.0.0" }],
+    }),
+  );
+
+  try {
+    await assertManifestVersions(
+      "1.2.0",
+      (path) => Promise.resolve(files.get(path) ?? ""),
+    );
+    throw new Error(
+      "Expected a stale example manifest version to be rejected.",
+    );
+  } catch (error) {
+    if (
+      !(error instanceof Error &&
+        error.message.includes("script version"))
+    ) {
+      throw error;
+    }
+  }
+
+  files.set(
+    exampleManifestPath,
+    JSON.stringify({
+      scripts: [
+        { name: "ddns", version: "1.2.0" },
+        { name: "gitops", version: "1.0.0" },
+      ],
     }),
   );
 
@@ -261,11 +284,13 @@ Deno.test("release manifests reject a stale checked example import", async () =>
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message.includes("runtime import")
+      error.message.includes("script version")
     ) {
       return;
     }
     throw error;
   }
-  throw new Error("Expected a stale example runtime import to be rejected.");
+  throw new Error(
+    "Expected a stale secondary example manifest script version to be rejected.",
+  );
 });

@@ -7,8 +7,8 @@ description: Maintain or review GitHub Actions workflows, reusable workflow temp
 
 Read root `AGENTS.md`, `.github/workflows/AGENTS.md`, and
 `scripts/check_workflows.ts` before editing any file under `.github/workflows/`,
-`examples/ddns-edge-script-repo/.github/workflows/`, or workflow generation in
-`packages/create-bunny-ddns/src/mod.ts`.
+`examples/iac-repo/.github/workflows/`, or workflow generation in
+`packages/bunny-edge-scripts/src/scaffold.ts`.
 
 ## Security Invariants
 
@@ -36,8 +36,8 @@ Read root `AGENTS.md`, `.github/workflows/AGENTS.md`, and
 
 ## Verification
 
-1. Keep `examples/ddns-edge-script-repo/.github/workflows/deploy.yml` in sync
-   with `scaffoldProject` in `packages/create-bunny-ddns/src/mod.ts`.
+1. Keep `examples/iac-repo/.github/workflows/check.yml` in sync with
+   `scaffoldIacRepo` in `packages/bunny-edge-scripts/src/scaffold.ts`.
 2. Run `deno task workflows:check`, `deno task secrets:check`, and
    `deno task docs:lint`.
 3. Run `deno task validate` inside the Dev Container before handoff.

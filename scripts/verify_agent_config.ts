@@ -8,8 +8,10 @@ export const expectedSkills = [
   "code-review",
   "correctness-design",
   "github-actions",
-  "setup-bunny-ddns",
+  "setup-bunny-edge-scripts",
 ] as const;
+
+const expectedSkillsSet = new Set<string>(expectedSkills);
 
 if (import.meta.main) {
   const count = await verifyAgentConfig();
@@ -93,6 +95,25 @@ export async function verifyAgentConfig(rootDir = "."): Promise<number> {
   const rootAgents = await Deno.readTextFile(join("AGENTS.md"));
   const skillsIndex = await Deno.readTextFile(join("SKILLS.md"));
 
+  for (
+    const canonicalLink of [
+      "GOVERNANCE.md",
+      "docs/AGENTS.md",
+      ".github/workflows/AGENTS.md",
+      "docs/correctness.md",
+    ]
+  ) {
+    const linkPattern = new RegExp(
+      `\\[[^\\]]+\\]\\((?:\\.\\/)?${escapeRegExp(canonicalLink)}(?:#[^)]+)?\\)`,
+    );
+    if (!linkPattern.test(rootAgents)) {
+      throw new Error(`AGENTS.md must link to ${canonicalLink}`);
+    }
+  }
+
+  const agentsRoutingSkills = parseAgentsSkillRouting(rootAgents);
+  const skillsIndexEntries = parseSkillsIndex(skillsIndex);
+
   for (const name of actualSkills) {
     const path = `.agents/skills/${name}/SKILL.md`;
     const source = await Deno.readTextFile(join(path));
@@ -146,13 +167,119 @@ export async function verifyAgentConfig(rootDir = "."): Promise<number> {
       );
     }
 
-    if (!rootAgents.includes(`\`${name}\``)) {
-      throw new Error(`AGENTS.md must list skill \`${name}\``);
+    if (!agentsRoutingSkills.has(name)) {
+      throw new Error(
+        `AGENTS.md must list skill \`${name}\` in ## Skill routing`,
+      );
     }
-    if (!skillsIndex.includes(`\`${name}\``)) {
-      throw new Error(`SKILLS.md must list skill \`${name}\``);
+    if (!skillsIndexEntries.has(name)) {
+      throw new Error(
+        `SKILLS.md must list skill \`${name}\` in ## Available skills`,
+      );
+    }
+  }
+
+  for (const extra of agentsRoutingSkills) {
+    if (!expectedSkillsSet.has(extra)) {
+      throw new Error(
+        `AGENTS.md ## Skill routing lists unexpected skill \`${extra}\``,
+      );
+    }
+  }
+  for (const extra of skillsIndexEntries) {
+    if (!expectedSkillsSet.has(extra)) {
+      throw new Error(
+        `SKILLS.md ## Available skills lists unexpected skill \`${extra}\``,
+      );
     }
   }
 
   return actualSkills.length;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractMarkdownSection(content: string, heading: string): string {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const headingPattern = new RegExp(`^##\\s+${escapeRegExp(heading)}\\s*$`);
+  const startIndex = lines.findIndex((line) => headingPattern.test(line));
+  if (startIndex < 0) {
+    throw new Error(`Missing ## ${heading} section`);
+  }
+  const sectionLines: string[] = [];
+  for (let index = startIndex + 1; index < lines.length; index += 1) {
+    if (/^##(?:\s|$)/.test(lines[index])) {
+      break;
+    }
+    sectionLines.push(lines[index]);
+  }
+  return sectionLines.join("\n");
+}
+
+export function parseAgentsSkillRouting(agentsContent: string): Set<string> {
+  let section: string;
+  try {
+    section = extractMarkdownSection(agentsContent, "Skill routing");
+  } catch {
+    throw new Error("AGENTS.md must contain a ## Skill routing section");
+  }
+  const skills = new Set<string>();
+  let seenSeparator = false;
+  for (const line of section.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|")) {
+      continue;
+    }
+    if (!seenSeparator) {
+      if (/^\|\s*-+/.test(trimmed)) {
+        seenSeparator = true;
+      }
+      continue;
+    }
+    const match = trimmed.match(/^\|\s*`([^`]+)`\s*\|/);
+    if (!match) {
+      throw new Error(
+        `AGENTS.md ## Skill routing has invalid skill table row: ${trimmed}`,
+      );
+    }
+    const skill = match[1].trim();
+    if (skills.has(skill)) {
+      throw new Error(
+        `AGENTS.md ## Skill routing lists duplicate skill \`${skill}\``,
+      );
+    }
+    skills.add(skill);
+  }
+  if (!seenSeparator) {
+    throw new Error(
+      "AGENTS.md ## Skill routing must contain a Markdown table",
+    );
+  }
+  return skills;
+}
+
+export function parseSkillsIndex(skillsContent: string): Set<string> {
+  let section: string;
+  try {
+    section = extractMarkdownSection(skillsContent, "Available skills");
+  } catch {
+    throw new Error("SKILLS.md must contain a ## Available skills section");
+  }
+  const skills = new Set<string>();
+  for (const line of section.split("\n")) {
+    const match = line.match(/^-\s+`([^`]+)`(?:\s*:|\s*$)/);
+    if (!match) {
+      continue;
+    }
+    const skill = match[1].trim();
+    if (skills.has(skill)) {
+      throw new Error(
+        `SKILLS.md ## Available skills lists duplicate skill \`${skill}\``,
+      );
+    }
+    skills.add(skill);
+  }
+  return skills;
 }

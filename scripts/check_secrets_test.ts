@@ -75,6 +75,18 @@ Deno.test("detects every planted secret pattern without false positives on npm_c
         }\n`,
         rule: "aws-secret-access-key",
       },
+      {
+        file: "webhook.env",
+        content: `${["GITHUB_WEBHOOK", "SECRET"].join("_")}=${
+          "v".repeat(24)
+        }\n`,
+        rule: "github-webhook-secret",
+      },
+      {
+        file: "read-token.env",
+        content: `${["GITHUB_READ", "TOKEN"].join("_")}=${"t".repeat(24)}\n`,
+        rule: "github-read-token",
+      },
     ];
 
     assertEquals(cases.length, SECRET_RULES.length);
@@ -89,7 +101,11 @@ Deno.test("detects every planted secret pattern without false positives on npm_c
     // Benign files and excluded directories must not trigger findings.
     await Deno.writeTextFile(
       `${tempDir}/benign.ts`,
-      'const env = { npm_config_cache: ".npm-cache", BUNNY_API_KEY: "" };\n',
+      [
+        'const env = { npm_config_cache: ".npm-cache", BUNNY_API_KEY: "",',
+        '  GITHUB_WEBHOOK_SECRET: "", GITHUB_READ_TOKEN: "" };',
+        "",
+      ].join("\n"),
     );
     await Deno.mkdir(`${tempDir}/dist`, { recursive: true });
     await Deno.writeTextFile(

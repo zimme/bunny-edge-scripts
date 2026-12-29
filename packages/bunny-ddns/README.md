@@ -4,10 +4,10 @@ A secure DynDNS-compatible request handler for bunny.net Edge Scripting. It
 allows routers, NAS devices, and clients such as inadyn to update Bunny DNS
 without receiving the Bunny account API key.
 
-> Registry commands require a published signed release. A manifest version of
-> `0.0.0` identifies an unreleased source checkout. Verify
-> [JSR](https://jsr.io/@zimme/bunny-ddns) or
-> [npm](https://www.npmjs.com/package/@zimme/bunny-ddns) before installation.
+> Signed release artifacts (`MAJOR.MINOR.0`) are published to GHCR OCI v1.1
+> (`ghcr.io/zimme/bunny-edge-scripts-ddns:<version>`) and GitHub Releases
+> (`bunny-ddns.js`). A manifest version of `0.0.0` identifies an unreleased
+> source checkout.
 
 ## What It Provides
 
@@ -45,66 +45,34 @@ deno task devcontainer:exec deno task validate
 deno task devcontainer:down
 ```
 
-### Published Package
+### Published Artifacts
 
-The preferred JSR installation is:
+Signed releases ship two distribution formats:
+
+- GHCR OCI v1.1 artifact: `ghcr.io/zimme/bunny-edge-scripts-ddns:<version>`
+  (referenced by `version` and `sha256:` `digest` in `bunny-edge-scripts.json`)
+- GitHub Release bundle: `bunny-ddns.js` with `SHA256SUMS`
+
+## Declarative IaC Deployment
+
+Deploy `@zimme/bunny-ddns` through a declarative consumer IaC repository managed
+by [`bunny-edge-scripts`](../bunny-edge-scripts/README.md) and reconciled from
+digest-pinned GHCR OCI artifacts by
+[`@zimme/bunny-gitops`](../bunny-gitops/README.md):
 
 ```sh
-deno add jsr:@zimme/bunny-ddns
+bunny-edge-scripts --scaffold my-bunny-edge-scripts \
+  --repo owner/my-bunny-edge-scripts \
+  --allowed-hosts home.example.com \
+  --zone-ids 123456
+bunny-edge-scripts --initial-setup \
+  --manifest my-bunny-edge-scripts/bunny-edge-scripts.json \
+  --bunny-profile <profile> \
+  --json
 ```
 
-The npm compatibility package is also usable through Deno:
-
-```sh
-deno add npm:@zimme/bunny-ddns
-```
-
-## Edge Script Entrypoint
-
-Create `script.ts` in a small deployment repository:
-
-```ts
-import * as BunnySDK from "@bunny.net/edgescript-sdk";
-import {
-  createBunnyDdnsHandler,
-  readBunnyDdnsConfigFromEnv,
-} from "@zimme/bunny-ddns";
-
-const config = readBunnyDdnsConfigFromEnv({
-  get(name: string) {
-    return Deno.env.get(name);
-  },
-});
-
-BunnySDK.net.http.serve(createBunnyDdnsHandler({ config }));
-```
-
-Bundle package imports into one deployment artifact:
-
-```json
-{
-  "imports": {
-    "@bunny.net/edgescript-sdk": "npm:@bunny.net/edgescript-sdk@0.12.1",
-    "@zimme/bunny-ddns": "jsr:@zimme/bunny-ddns"
-  },
-  "tasks": {
-    "build": "deno bundle --external @bunny.net/edgescript-sdk script.ts -o generated/script.ts && deno fmt generated/script.ts"
-  }
-}
-```
-
-Run `deno install` once and commit `deno.lock` to pin the resolved release.
-
-For Bunny Git integration use:
-
-| Setting         | Value                   |
-| --------------- | ----------------------- |
-| Install command | `deno install --frozen` |
-| Build command   | `deno task build`       |
-| Entry file      | `generated/script.ts`   |
-
-Store runtime credentials only in Bunny Edge Script Env Configuration. Bunny Git
-integration keeps them out of GitHub.
+See the [AI setup runbook](../../AI_SETUP.md) for the full Day-0 bootstrap,
+pull-based GitOps tag updates, and `--provision-ddns-client` secret sinks.
 
 ## Runtime Configuration
 
@@ -164,11 +132,12 @@ particular hardware.
 `DDNS_SHARED_SECRET`, `DDNS_SHARED_SECRETS`, and `DDNS_USERNAME` are unsupported
 and cause startup to fail, including when configured as empty entries. Remove
 those settings and configure `DDNS_CLIENTS`. Missing, empty, or malformed client
-configuration fails startup. The generator and private provisioning command
-configure the initial scoped client using the chosen username and scope. For
-manual dashboard setup, use that same username, secret, and scope in the client
-JSON and copy the selected global scope from `.env.example` into Bunny
-variables.
+configuration fails startup. Use `bunny-edge-scripts --provision-ddns-client` to
+generate and deliver client credentials through a fixed non-echoing sink while
+writing `DDNS_CLIENTS` directly to Bunny. Manage non-secret global scope
+variables in `bunny-edge-scripts.json` (converged via GitOps tags or
+`bunny-edge-scripts --deploy`). For manual dashboard setup, use the same
+username, secret, and client policy in the `DDNS_CLIENTS` Environment Secret.
 
 Rotate one client by adding a new secret to its `sharedSecrets`, updating that
 client, and removing the old secret. Revoke a client by removing its object from
@@ -359,15 +328,16 @@ Internal helpers are not part of the public package contract.
 
 ## AI-Assisted Deployment
 
-The source repository includes an
-[AI setup runbook](https://github.com/zimme/bunny-edge-scripts/blob/main/AI_SETUP.md)
-and a `setup-bunny-ddns` Agent Skill. An agent may generate, validate, commit,
-and push non-secret deployment code. It must never ask for credentials or run
-the generated `deno task provision` command.
+The source repository includes an [AI setup runbook](../../AI_SETUP.md) and a
+`setup-bunny-edge-scripts` Agent Skill. An agent may scaffold, validate, commit,
+and push non-secret IaC configuration and run `--initial-setup` or
+`--provision-ddns-client` with a non-echoing sink (`file`, `ssh`, `pass`, `op`,
+`keychain`, or private `terminal`). It must never ask for credentials or print
+secret values.
 
-The preferred credential path is direct user entry into Bunny Environment
-Secrets. Optional provisioning must run in a separate private terminal after all
-AI sessions that can observe it have ended.
+When `--sink terminal` is chosen for Web-UI-only routers, run
+`bunny-edge-scripts --provision-ddns-client` in a separate private interactive
+terminal after AI sessions that can observe it have ended.
 
 ## License
 

@@ -62,6 +62,7 @@ export async function verifyPushedCommitMessages(
     await execDeno([
       "run",
       "-A",
+      "--node-modules-dir=auto",
       "npm:@commitlint/cli@21.2.1",
       "--from",
       from,

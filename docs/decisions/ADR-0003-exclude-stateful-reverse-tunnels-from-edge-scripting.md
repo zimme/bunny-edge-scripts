@@ -46,8 +46,8 @@ clients (connector and viewer) to the same live process.
 
 Do not build or ship stateful reverse-tunnel or WebSocket rendezvous Edge
 Scripts in this repository. Keep the retired `experiments/http-ws-tunnel` probe
-removed. Direct reverse-tunnel workloads to a dedicated single-host runtime such
-as [Carrothole](https://github.com/zimme/carrothole).
+removed. Direct reverse-tunnel workloads to a dedicated host-based runtime
+outside this repository.
 
 ## Hosted Evidence
 
@@ -114,4 +114,3 @@ fail-closed offline handling and no duplicate dispatch.
 ## References
 
 - [Architecture Decisions](README.md)
-- [Carrothole](https://github.com/zimme/carrothole)

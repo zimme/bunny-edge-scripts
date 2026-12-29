@@ -53,8 +53,10 @@ setup) rather than proceeding autonomously when:
   architectural concept not covered by existing ADRs.
 - A security boundary, authorization default, or credential isolation rule would
   be relaxed.
-- A task reaches a Bunny dashboard action, `deno task provision`, or a protected
-  GitHub `release` or `production` environment step.
+- A task reaches a Bunny dashboard action, `bunny-edge-scripts` live commands
+  (`--initial-setup`, `--deploy --plan-hash`, `--update-gitops`,
+  `--set-github-token`, `--provision-ddns-client`), or a protected GitHub
+  `release` or `production` environment step.
 - Any validation gate fails and cannot be resolved cleanly within accepted ADR
   scope.
 

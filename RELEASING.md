@@ -1,110 +1,52 @@
 # Releasing
 
-Both packages use one lockstep
-[Compatible Versioning](https://gitlab.com/staltz/comver) (ComVer). A pushed
-`MAJOR.MINOR.0` tag is the only release trigger. Branch pushes and manual
-workflow dispatches never publish. The version `0.0.0` marks an unreleased
-source checkout; registry commands are valid only after a matching signed tag
-has completed the release workflow.
+`bunny-edge-scripts` uses lockstep
+[Compatible Versioning](https://gitlab.com/staltz/comver) (`MAJOR.MINOR.0`). A
+pushed signed annotated `MAJOR.MINOR.0` tag (or prerelease `MAJOR.MINOR.0-rc.N`)
+is the only release trigger.
 
-## One-Time Setup
+Artifacts are published exclusively to:
 
-Create each `@zimme/*` package on JSR and link it to `zimme/bunny-edge-scripts`
-with `.github/workflows/publish.yml` as its trusted publishing workflow. Set
-each JSR package description to the matching `package.json` description. Mark
-Deno as supported for both packages; leave untested runtime compatibility as
-unknown, except that the generator is unsupported outside Deno. JSR uses these
-settings in package pages and search results.
+- **GHCR OCI v1.1 Artifacts**:
+  - `ghcr.io/zimme/bunny-edge-scripts-ddns:<version>` (`@sha256:<digest>`)
+  - `ghcr.io/zimme/bunny-edge-scripts-gitops:<version>` (`@sha256:<digest>`)
+  - `ghcr.io/zimme/bunny-edge-scripts-gitops-core:<version>`
+    (`@sha256:<digest>`): standalone plain-ESM Web-Standards core bundle (no
+    `@bunny.net/edgescript-sdk` or `node:` imports)
+- **GitHub Releases**: prebuilt `.js` bundles (`bunny-ddns.js`,
+  `bunny-gitops.js`, `bunny-gitops-core.js`), multi-platform compiled
+  `bunny-edge-scripts` CLI binaries (`bunny-edge-scripts` and target-suffixed
+  Linux, macOS, and Windows binaries), `SHA256SUMS`, `oci-digests.json`, and
+  generated `CHANGELOG.md`.
 
-On npm, configure a GitHub Actions trusted publisher for each package:
-
-- Organization or user: `zimme`
-- Repository: `bunny-edge-scripts`
-- Workflow: `publish.yml`
-- Environment: `release`
-
-Create a GitHub environment named `release`. Limit deployments to tags matching
-`*.*.*`. A required reviewer adds a useful final publication gate when another
-maintainer is available.
-
-No long-lived JSR or npm publish token is required. The publish job receives
-OIDC but only read access to repository contents. The separate GitHub release
-job receives contents write access but no OIDC.
+Both OCI artifacts and release assets receive SLSA build provenance via
+`actions/attest`.
 
 ## Release Checklist
 
-1. Before the first release, generate release notes in dry-run mode and confirm
-   they describe only packages that still exist. In particular, removed
-   pre-release experiments must not appear as current features.
-2. Confirm `main` is current, clean, and passing `CI`, `CodeQL`, and Dependency
-   Review.
-3. Choose the next version from the Conventional Commits since the previous
-   release:
-   - The first public release is `1.0.0`.
-   - A fully backwards-compatible release increments `MINOR`, including bug
-     fixes: `1.2.0` becomes `1.3.0`.
-   - Any incompatible change increments `MAJOR` and resets `MINOR`, including
-     incompatible bug fixes: `1.2.0` becomes `2.0.0`.
-   - `PATCH` is always zero. Prerelease identifiers such as `2.0.0-rc.1` are
-     allowed.
-4. Run `deno task release:prepare 1.0.0`, replacing `1.0.0` with the chosen
-   version. It requires a clean worktree, synchronizes package manifests,
-   scaffold defaults, and the checked DDNS example, then runs the complete
-   validation suite.
-5. Review the generated version changes.
-6. Commit the version changes, for example
-   `git commit -S -am "chore(release): 1.0.0"`, and merge that commit through
-   the normal protected-branch process.
-7. After the release commit is on `main`, update the remote-tracking branch and
-   create a signed annotated tag with the guarded command:
+1. Confirm `main` is current, clean, and passing `CI`, `CodeQL`, `Scorecard`,
+   and Dependency Review.
+2. Run `deno task release:prepare <version>` (updates lockstep versions across
+   all three `packages/*/deno.json`,
+   `packages/bunny-edge-scripts/src/version.ts`, and
+   `examples/iac-repo/bunny-edge-scripts.json`, then runs `deno task validate`).
+3. Commit and merge the release commit to `main` (e.g.
+   `git commit -S -am "chore(release): 1.0.0"`).
+4. After merging:
 
-   ```sh
-   git fetch origin main
-   deno task release:tag 1.0.0
-   git push origin 1.0.0
-   ```
+```sh
+git fetch origin main
+deno task release:tag 1.0.0
+git push origin 1.0.0
+```
 
-8. Watch the `Release` workflow. It checks that the tag has no leading `v` and
-   exactly matches the root version plus every JSR and npm package version. It
-   also independently verifies the ComVer shape and required compatibility bump
-   from the previous release.
-9. Verify both packages on JSR and npm, test the documented `deno create`,
-   `deno add`, and npm commands in clean directories, and inspect the GitHub
-   release.
-
-Git has no native pre-tag hook. `deno task release:tag` is the repository's safe
-tag-creation interface: it checks the clean worktree, branch, remote commit,
-manifest versions, and existing tags before invoking `git tag -s`. Running
-`deno task setup` installs tracked `commit-msg` and `pre-push` hooks. They
-reject invalid Conventional Commit messages, including outgoing commits created
-by automation, before the pre-push guard checks release tags for valid shape,
-the required ComVer bump, signatures, matching versions, and reachability from
-pushed `main`. The release workflow repeats these checks because local hooks can
-be bypassed.
-
-The workflow publishes packages only after full validation succeeds. It then
-creates the GitHub release from Conventional Commits, using the latest section
-as release notes and attaching the full generated `CHANGELOG.md`. Changelog
-files remain release artifacts and are never committed.
-
-Do not move or reuse a release tag. If publication partially fails, inspect
-which registries accepted the immutable version, then rerun the failed job. The
-publisher checks each exact version and safely skips an already published JSR or
-npm package; immutable versions are never overwritten.
-
-## Recommended Rulesets
-
-Protect `main` with a branch ruleset that requires pull requests, resolved
-conversations, linear history, signed commits, and the `CI / ci`,
-`CodeQL / Analyze JavaScript`, and `Dependency Review / review` checks. Require
-the branch to be current before merging, block deletions and force pushes, and
-allow squash merges. Use one approval when another maintainer exists; a
-mandatory approval blocks a sole maintainer from approving their own pull
-request.
-
-Add a tag ruleset targeting `*.*.*` that blocks updates and deletions. Restrict
-tag creation to a maintainer bypass role so untrusted contributors cannot start
-the OIDC publication workflow. Keep repository Actions permissions read-only by
-default, prevent Actions from approving pull requests, require full commit SHA
-pinning, and enable secret scanning, push protection, Dependabot alerts, and
-CodeQL.
+5. Watch `.github/workflows/publish.yml`:
+   - `prepare` verifies tag shape, ComVer history, and manifest parity before
+     entering the protected `release` environment.
+   - `publish` runs full validation, builds bundles and CLI binaries, pushes OCI
+     artifacts via ORAS (`--skip-existing` for retry safety), and attaches SLSA
+     attestations.
+   - `github-release` creates the GitHub release with attached artifacts and
+     generated `CHANGELOG.md`.
+6. Never move or reuse a release tag. On partial failure, inspect GHCR and rerun
+   the failed job.

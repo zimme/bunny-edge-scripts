@@ -1,18 +1,15 @@
 export const packageDirectories = [
   "packages/bunny-ddns",
-  "packages/create-bunny-ddns",
+  "packages/bunny-gitops",
+  "packages/bunny-edge-scripts",
 ] as const;
 
 export const versionManifestPaths = [
-  "package.json",
-  ...packageDirectories.flatMap((directory) => [
-    `${directory}/deno.json`,
-    `${directory}/package.json`,
-  ]),
+  ...packageDirectories.map((directory) => `${directory}/deno.json`),
 ] as const;
 
-export const generatorVersionSource = "packages/create-bunny-ddns/src/mod.ts";
-export const exampleImportMapPath = "examples/ddns-edge-script-repo/deno.json";
+export const cliVersionSource = "packages/bunny-edge-scripts/src/version.ts";
+export const exampleManifestPath = "examples/iac-repo/bunny-edge-scripts.json";
 
 const COMPATIBLE_VERSION_PATTERN =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0(?:-(?:(?:0|[1-9]\d*)|(?:\d*[a-z-][0-9a-z-]*))(?:\.(?:(?:0|[1-9]\d*)|(?:\d*[a-z-][0-9a-z-]*)))*)?$/i;
@@ -199,28 +196,27 @@ export async function assertManifestVersions(
     }
   }
 
-  const generatorSource = await readTextFile(generatorVersionSource);
-  if (
-    !generatorSource.includes(
-      `const DEFAULT_PACKAGE_VERSION = "^${version}";`,
-    )
-  ) {
+  const cliSource = await readTextFile(cliVersionSource);
+  if (!cliSource.includes(`export const RELEASE_VERSION = "${version}";`)) {
     throw new Error(
-      `${generatorVersionSource} default package version must equal ^${version}.`,
+      `${cliVersionSource} RELEASE_VERSION must equal ${version}.`,
     );
   }
 
-  const example = JSON.parse(await readTextFile(exampleImportMapPath)) as {
-    imports?: Record<string, string>;
+  const example = JSON.parse(await readTextFile(exampleManifestPath)) as {
+    scripts?: Array<{ name?: string; version?: string }>;
   };
-  const expectedRuntimeImport = `jsr:@zimme/bunny-ddns@^${version}`;
-  if (
-    example.imports?.["@zimme/bunny-ddns"] !==
-      expectedRuntimeImport
-  ) {
-    throw new Error(
-      `${exampleImportMapPath} runtime import must equal ${expectedRuntimeImport}.`,
-    );
+  if (!Array.isArray(example.scripts) || example.scripts.length === 0) {
+    throw new Error(`${exampleManifestPath} must define at least one script.`);
+  }
+  for (const [index, script] of example.scripts.entries()) {
+    if (script?.version !== version) {
+      throw new Error(
+        `${exampleManifestPath} script version at index ${index} (${
+          script?.name ?? "unnamed"
+        }) must equal ${version}.`,
+      );
+    }
   }
 }
 
@@ -234,26 +230,28 @@ export async function setManifestVersions(version: string): Promise<void> {
     await Deno.writeTextFile(manifest, `${JSON.stringify(value, null, 2)}\n`);
   }
 
-  const source = await Deno.readTextFile(generatorVersionSource);
-  const nextSource = source.replace(
-    /const DEFAULT_PACKAGE_VERSION = "\^[^"]+";/,
-    `const DEFAULT_PACKAGE_VERSION = "^${version}";`,
+  const cliSource = await Deno.readTextFile(cliVersionSource);
+  const nextCliSource = cliSource.replace(
+    /export const RELEASE_VERSION = "[^"]+";/,
+    `export const RELEASE_VERSION = "${version}";`,
   );
-  if (nextSource === source) {
+  if (nextCliSource === cliSource && !cliSource.includes(`"${version}"`)) {
     throw new Error(
-      `${generatorVersionSource} does not contain DEFAULT_PACKAGE_VERSION.`,
+      `${cliVersionSource} does not contain RELEASE_VERSION.`,
     );
   }
-  await Deno.writeTextFile(generatorVersionSource, nextSource);
+  await Deno.writeTextFile(cliVersionSource, nextCliSource);
 
   const example = JSON.parse(
-    await Deno.readTextFile(exampleImportMapPath),
+    await Deno.readTextFile(exampleManifestPath),
   ) as {
-    imports: Record<string, string>;
+    scripts: Array<{ version: string }>;
   };
-  example.imports["@zimme/bunny-ddns"] = `jsr:@zimme/bunny-ddns@^${version}`;
+  for (const script of example.scripts) {
+    script.version = version;
+  }
   await Deno.writeTextFile(
-    exampleImportMapPath,
+    exampleManifestPath,
     `${JSON.stringify(example, null, 2)}\n`,
   );
 }

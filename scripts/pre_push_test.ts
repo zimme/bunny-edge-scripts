@@ -5,8 +5,8 @@ import {
   verifyPushedReleaseTags,
 } from "./pre_push.ts";
 import {
-  exampleImportMapPath,
-  generatorVersionSource,
+  cliVersionSource,
+  exampleManifestPath,
   versionManifestPaths,
 } from "./release_version.ts";
 
@@ -41,15 +41,13 @@ function makeManifestShowMap(version: string): Map<string, string> {
     ]),
   );
   files.set(
-    generatorVersionSource,
-    `const DEFAULT_PACKAGE_VERSION = "^${version}";`,
+    cliVersionSource,
+    `export const RELEASE_VERSION = "${version}";`,
   );
   files.set(
-    exampleImportMapPath,
+    exampleManifestPath,
     JSON.stringify({
-      imports: {
-        "@zimme/bunny-ddns": `jsr:@zimme/bunny-ddns@^${version}`,
-      },
+      scripts: [{ version }],
     }),
   );
   return files;
@@ -91,6 +89,16 @@ Deno.test("verifyPushedCommitMessages validates branch updates and skips deletio
   }
   if (denoCalls.length !== 2) {
     throw new Error(`Expected 2 commitlint calls, got ${denoCalls.length}`);
+  }
+  if (
+    !denoCalls[0].includes("--node-modules-dir=auto") ||
+    !denoCalls[1].includes("--node-modules-dir=auto")
+  ) {
+    throw new Error(
+      `Expected --node-modules-dir=auto in commitlint calls: ${
+        JSON.stringify(denoCalls)
+      }`,
+    );
   }
   if (
     !denoCalls[0].includes("base-oid-123") ||

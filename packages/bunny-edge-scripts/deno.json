@@ -1,0 +1,12 @@
+{
+  "name": "@zimme/bunny-edge-scripts",
+  "version": "0.0.0",
+  "exports": {
+    ".": "./src/main.ts"
+  },
+  "tasks": {
+    "check": "deno check src/*.ts tests/*.ts",
+    "smoke": "deno run --allow-read --allow-write --allow-env src/main.ts --scaffold /tmp/bunny-edge-scripts-smoke --repo zimme/my-iac --dry-run --yes",
+    "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 tests"
+  }
+}
