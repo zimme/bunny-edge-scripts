@@ -48,7 +48,6 @@ jobs:
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
             RELEASE_TAG=${{ github.ref_name }}
-          inheritEnv: true
           push: never
           runCmd: deno task release:check
 
@@ -97,7 +96,6 @@ jobs:
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
             RELEASE_TAG=${{ github.ref_name }}
-          inheritEnv: true
           push: never
           # cspell:ignore mktemp
           runCmd: >-
@@ -209,7 +207,6 @@ jobs:
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
             RELEASE_TAG=${{ github.ref_name }}
-          inheritEnv: true
           push: never
           runCmd: deno task release:create
 

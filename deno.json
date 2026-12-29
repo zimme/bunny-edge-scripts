@@ -39,7 +39,7 @@
     "publish:dry-run": "deno run --allow-env --allow-read --allow-write=.release scripts/publish_oci.ts --dry-run && sh -n scripts/install.sh",
     "publish:oci": "deno run --allow-env --allow-read --allow-write=.release --allow-run=oras scripts/publish_oci.ts --skip-existing",
     "release:check": "deno run --allow-env=RELEASE_TAG,CI,GH_TOKEN,GITHUB_REPOSITORY --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=git,gh scripts/verify_release_version.ts",
-    "release:create": "deno task release:check && deno run --allow-env --allow-read=. --allow-write=.release --allow-run=git,gh scripts/create_github_release.ts",
+    "release:create": "deno task release:check && deno run --node-modules-dir=auto --allow-env --allow-read=. --allow-write=.release --allow-run=git,gh scripts/create_github_release.ts",
     "release:prepare": "deno run --allow-env --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-write=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=deno,git scripts/prepare_release.ts",
     "release:publish": "deno task release:check && deno task validate && deno task publish:oci",
     "release:tag": "deno run --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-run=git scripts/create_release_tag.ts",

@@ -35,7 +35,10 @@ async function commandVersion(command: string, args: string[]) {
     stderr: "piped",
   }).output();
   if (!output.success) {
-    throw new Error(`${command} ${args.join(" ")} failed`);
+    const stderr = new TextDecoder().decode(output.stderr).trim();
+    throw new Error(
+      `${command} ${args.join(" ")} failed${stderr ? `: ${stderr}` : ""}`,
+    );
   }
 
   const text = new TextDecoder().decode(output.stdout).trim();
