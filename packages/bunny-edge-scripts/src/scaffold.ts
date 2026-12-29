@@ -34,7 +34,9 @@ export function defaultScaffoldOptions(): ScaffoldOptions {
     zoneIds: "",
     allowAllHosts: false,
     ddnsDigest: PLACEHOLDER_DIGEST,
-    ddnsVersion: RELEASE_VERSION === "0.0.0" ? "1.0.0" : RELEASE_VERSION,
+    ddnsVersion: (RELEASE_VERSION as string) === "0.0.0"
+      ? "1.0.0"
+      : RELEASE_VERSION,
     force: false,
     dryRun: false,
   };
