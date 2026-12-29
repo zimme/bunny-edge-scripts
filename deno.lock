@@ -3,7 +3,7 @@
   "specifiers": {
     "npm:@commitlint/cli@21.2.1": "21.2.1_typescript@7.0.2",
     "npm:@commitlint/config-conventional@21.2.0": "21.2.0",
-    "npm:conventional-changelog-conventionalcommits@10.2.1": "10.2.1",
+    "npm:conventional-changelog-conventionalcommits@10.4.3": "10.4.3",
     "npm:conventional-changelog@8.1.0": "8.1.0",
     "npm:cspell@10.0.1": "10.0.1",
     "npm:fast-uri@3.1.9": "3.1.9",
@@ -649,8 +649,8 @@
         "@conventional-changelog/template"
       ]
     },
-    "conventional-changelog-conventionalcommits@10.2.1": {
-      "integrity": "sha512-n4Kr1HFMTf3iMbES0TMxKIcYtUUv4rKqyQQp2JwfOEfFCOfGT3Tq4mCyJ8S9/YPyWhydjfKrrvnyl+gCjA+mJQ==",
+    "conventional-changelog-conventionalcommits@10.4.3": {
+      "integrity": "sha512-QdZaVUsgAa2TGNmpiUi+oIcqW/jL4q2N4hoG9z6qoTk7LRY7/+PLBeDEqkdVtXTan1LRF7utdp3tOONOkmb+6w==",
       "dependencies": [
         "@conventional-changelog/template"
       ]
@@ -1082,7 +1082,7 @@
     "dependencies": [
       "npm:@commitlint/cli@21.2.1",
       "npm:@commitlint/config-conventional@21.2.0",
-      "npm:conventional-changelog-conventionalcommits@10.2.1",
+      "npm:conventional-changelog-conventionalcommits@10.4.3",
       "npm:conventional-changelog@8.1.0",
       "npm:cspell@10.0.1",
       "npm:fast-uri@3.1.9",
