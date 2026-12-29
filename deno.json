@@ -5,7 +5,7 @@
     "packages/bunny-edge-scripts"
   ],
   "imports": {
-    "@commitlint/cli": "npm:@commitlint/cli@21.2.1",
+    "@commitlint/cli": "npm:@commitlint/cli@21.3.0",
     "@commitlint/config-conventional": "npm:@commitlint/config-conventional@21.2.0",
     "@zimme/bunny-ddns": "./packages/bunny-ddns/src/mod.ts",
     "@zimme/bunny-gitops": "./packages/bunny-gitops/src/mod.ts",
