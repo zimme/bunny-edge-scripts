@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
@@ -39,11 +41,42 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - name: Preserve the immutable commit image
+        id: image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-devcontainer:${{ github.sha }}
+        run: |
+          if output="$(docker manifest inspect "$IMAGE" 2>&1)"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$output" in
+            *"manifest unknown"*|*"no such manifest"*|*"not found"*)
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unable to determine whether $IMAGE already exists" >&2
+              echo "$output" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Initialize Compose workspace
+        if: steps.image.outputs.exists != 'true'
+        run: sh .devcontainer/initialize.sh
+
       - name: Build and publish development container
+        if: steps.image.outputs.exists != 'true'
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
+          COMPOSE_BAKE: "false"
         with:
-          imageName: ghcr.io/zimme/bunny-edge-scripts-devcontainer
-          imageTag: latest,${{ github.sha }}
+          imageName: ghcr.io/${{ github.repository }}-devcontainer
+          imageTag: ${{ github.sha }},cache
+          cacheFrom: ghcr.io/${{ github.repository }}-devcontainer:cache
           push: always
+
+      - name: Diagnose Dev Container startup
+        if: failure()
+        run: bash .devcontainer/diagnose.sh

@@ -5,6 +5,7 @@ const MAX_DDNS_SHARED_SECRET_LENGTH = 256;
 const MIN_DDNS_SHARED_SECRET_LENGTH = 32;
 const MAX_VARIABLE_VALUE_LENGTH = 4096;
 const EDGE_SCRIPT_PAGE_SIZE = 1000;
+const MAX_EDGE_SCRIPT_PAGES = 20;
 
 export interface BunnyProvisionOptions {
   apiKey: string;
@@ -340,6 +341,12 @@ async function assertNoScriptNameCollision(
     ) {
       throw new Error("Bunny returned invalid Edge Script pagination.");
     }
+    if (
+      existing.CurrentPage !== undefined &&
+      existing.CurrentPage !== page
+    ) {
+      throw new Error("Bunny returned an unexpected Edge Script page.");
+    }
 
     const collision = existing.Items?.find((script) =>
       !script.Deleted && script.Name?.toLowerCase() === normalizedName
@@ -353,6 +360,11 @@ async function assertNoScriptNameCollision(
       );
     }
     if (existing.HasMoreItems !== true) return;
+    if (page >= MAX_EDGE_SCRIPT_PAGES) {
+      throw new Error(
+        `Bunny returned more than ${MAX_EDGE_SCRIPT_PAGES} Edge Script pages.`,
+      );
+    }
   }
 }
 
@@ -430,17 +442,32 @@ async function bunnyRequest<T = unknown>(
     redirect: "error",
   });
   if (!options.expectedStatuses.includes(response.status)) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Ignore body cancellation errors when surfacing the HTTP failure.
+    }
     throw new Error(
       `Bunny API request failed with HTTP ${response.status}.`,
     );
   }
   if (response.status === 204) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Ignore empty body cancellation errors.
+    }
     return undefined as T;
   }
 
   try {
     return await response.json() as T;
   } catch {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Ignore body cancellation errors when surfacing JSON parse failure.
+    }
     throw new Error("Bunny API returned an invalid JSON response.");
   }
 }

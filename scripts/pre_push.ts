@@ -4,12 +4,19 @@ import {
   assertReleaseVersion,
 } from "./release_version.ts";
 
-type RefUpdate = [
+export type RefUpdate = [
   localRef: string,
   localOid: string,
   remoteRef: string,
   remoteOid: string,
 ];
+
+export interface PrePushRunner {
+  gitOutput?: (args: string[]) => Promise<string>;
+  gitSucceeds?: (args: string[]) => Promise<boolean>;
+  runGit?: (args: string[]) => Promise<void>;
+  runDeno?: (args: string[]) => Promise<void>;
+}
 
 export function isReleaseWorkflowTag(tag: string): boolean {
   return !tag.includes("/") && tag.split(".").length >= 3;
@@ -34,22 +41,25 @@ export function parseRefUpdates(input: string): RefUpdate[] {
   });
 }
 
-async function verifyPushedCommitMessages(
+export async function verifyPushedCommitMessages(
   updates: RefUpdate[],
   remoteName: string,
+  runner: PrePushRunner = {},
 ): Promise<void> {
+  const execGitOutput = runner.gitOutput ?? gitOutput;
+  const execDeno = runner.runDeno ?? runDeno;
   for (const [localRef, localOid, , remoteOid] of updates) {
     if (!localRef.startsWith("refs/heads/") || isZeroOid(localOid)) {
       continue;
     }
     const from = isZeroOid(remoteOid)
-      ? await gitOutput([
+      ? await execGitOutput([
         "merge-base",
         localOid,
         `refs/remotes/${remoteName}/main`,
       ])
       : remoteOid;
-    await runDeno([
+    await execDeno([
       "run",
       "-A",
       "npm:@commitlint/cli@21.2.1",
@@ -62,10 +72,14 @@ async function verifyPushedCommitMessages(
   }
 }
 
-async function verifyPushedReleaseTags(
+export async function verifyPushedReleaseTags(
   updates: RefUpdate[],
   remoteName: string,
+  runner: PrePushRunner = {},
 ): Promise<void> {
+  const execGitOutput = runner.gitOutput ?? gitOutput;
+  const execGitSucceeds = runner.gitSucceeds ?? gitSucceeds;
+  const execGit = runner.runGit ?? runGit;
   const releaseUpdates = updates.filter(([localRef, localOid]) => {
     const tag = localRef.startsWith("refs/tags/")
       ? localRef.slice("refs/tags/".length)
@@ -77,9 +91,9 @@ async function verifyPushedReleaseTags(
   }
 
   const pushedMain = updates.find((update) =>
-    update[3] === "refs/heads/main" && !isZeroOid(update[1])
+    update[2] === "refs/heads/main" && !isZeroOid(update[1])
   )?.[1];
-  const remoteMain = pushedMain ?? await gitOutput([
+  const remoteMain = pushedMain ?? await execGitOutput([
     "rev-parse",
     "--verify",
     `refs/remotes/${remoteName}/main`,
@@ -92,23 +106,28 @@ async function verifyPushedReleaseTags(
     }
     assertReleaseVersion(tag);
 
-    if (await gitOutput(["cat-file", "-t", localRef]) !== "tag") {
+    if (await execGitOutput(["cat-file", "-t", localRef]) !== "tag") {
       throw new Error(`Release tag ${tag} must be signed and annotated.`);
     }
-    await runGit(["verify-tag", localRef]);
+    await execGit(["verify-tag", localRef]);
 
-    const commit = await gitOutput(["rev-parse", `${localRef}^{commit}`]);
+    const commit = await execGitOutput(["rev-parse", `${localRef}^{commit}`]);
     if (
-      !await gitSucceeds(["merge-base", "--is-ancestor", commit, remoteMain])
+      !await execGitSucceeds([
+        "merge-base",
+        "--is-ancestor",
+        commit,
+        remoteMain,
+      ])
     ) {
       throw new Error(
         `Release tag ${tag} must point to a commit already on the pushed main branch.`,
       );
     }
-    await assertComVerHistory(tag, commit, gitOutput);
+    await assertComVerHistory(tag, commit, execGitOutput);
     await assertManifestVersions(
       tag,
-      (path) => gitOutput(["show", `${commit}:${path}`]),
+      (path) => execGitOutput(["show", `${commit}:${path}`]),
     );
   }
 }

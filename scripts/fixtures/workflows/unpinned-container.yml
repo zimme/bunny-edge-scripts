@@ -1,0 +1,11 @@
+# expect: without @sha256 digest
+name: bad
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container: denoland/deno:2.9.3
+    steps:
+      - run: echo hi

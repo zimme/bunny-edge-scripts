@@ -1,0 +1,11 @@
+# expect: pull_request_target is not allowed
+name: bad
+on:
+  pull_request_target:
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

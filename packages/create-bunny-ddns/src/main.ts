@@ -34,7 +34,7 @@ export async function main(args: string[]): Promise<void> {
   if (options.installDependencies) {
     console.log("\nResolving dependencies and creating deno.lock...");
     const status = await new Deno.Command("deno", {
-      args: ["install", "--entrypoint", "script.ts"],
+      args: ["install", "--entrypoint", "script.ts", "provision.ts"],
       cwd: result.directory,
       stderr: "inherit",
       stdout: "inherit",
@@ -315,5 +315,5 @@ function parsePackageRegistry(value: string): PackageRegistry {
 
 function basename(path: string): string {
   return path.replaceAll("\\", "/").split("/").filter(Boolean).at(-1) ??
-    "my-bunny-ddns-edge-script";
+    "my-bunny-ddns";
 }

@@ -1,5 +1,5 @@
 export const packageDirectories = [
-  "packages/bunny-ddns-edge-script",
+  "packages/bunny-ddns",
   "packages/create-bunny-ddns",
 ] as const;
 
@@ -213,9 +213,9 @@ export async function assertManifestVersions(
   const example = JSON.parse(await readTextFile(exampleImportMapPath)) as {
     imports?: Record<string, string>;
   };
-  const expectedRuntimeImport = `jsr:@zimme/bunny-ddns-edge-script@^${version}`;
+  const expectedRuntimeImport = `jsr:@zimme/bunny-ddns@^${version}`;
   if (
-    example.imports?.["@zimme/bunny-ddns-edge-script"] !==
+    example.imports?.["@zimme/bunny-ddns"] !==
       expectedRuntimeImport
   ) {
     throw new Error(
@@ -251,8 +251,7 @@ export async function setManifestVersions(version: string): Promise<void> {
   ) as {
     imports: Record<string, string>;
   };
-  example.imports["@zimme/bunny-ddns-edge-script"] =
-    `jsr:@zimme/bunny-ddns-edge-script@^${version}`;
+  example.imports["@zimme/bunny-ddns"] = `jsr:@zimme/bunny-ddns@^${version}`;
   await Deno.writeTextFile(
     exampleImportMapPath,
     `${JSON.stringify(example, null, 2)}\n`,

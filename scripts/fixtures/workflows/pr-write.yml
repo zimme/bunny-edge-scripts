@@ -1,0 +1,10 @@
+# expect: requests write permission
+name: bad
+on: pull_request
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

@@ -14,6 +14,12 @@ focused workflow and OpenAI interface metadata used by compatible coding agents.
   publishing, and releases.
 - `change-security-configuration`: environment configuration that affects
   authorization, scoping, secrets, and transport trust.
+- `code-review`: pull request and diff review for DDNS security, correctness,
+  documentation drift, and test coverage.
+- `correctness-design`: trust-boundary invariants, state transitions, subrequest
+  budgets, partial-effect safety, and mutation witnesses.
+- `github-actions`: GitHub Actions workflow policy, SHA pinning, minimal
+  permissions, OpenSSF Scorecard, and release pipeline hardening.
 - `setup-bunny-ddns`: create, validate, and hand off a secure personal Bunny
   DDNS deployment repository.
 

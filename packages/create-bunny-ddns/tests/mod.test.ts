@@ -1,4 +1,5 @@
-import { readBunnyDdnsConfigFromEnv } from "@zimme/bunny-ddns-edge-script";
+import { readBunnyDdnsConfigFromEnv } from "@zimme/bunny-ddns";
+import { verifyPackageDeclarations } from "../../../scripts/verify_dts.ts";
 import { defaultOptions, scaffoldProject } from "../src/mod.ts";
 import { main } from "../src/main.ts";
 import { provisionBunnyEdgeScript } from "../src/bunny.ts";
@@ -94,7 +95,7 @@ Deno.test("scaffold writes a GitHub Action workflow when requested", async () =>
   assertIncludes(agentInstructions, "must never be run by an AI agent");
 
   const denoJson = await Deno.readTextFile(`${directory}/deno.json`);
-  assertIncludes(denoJson, "jsr:@zimme/bunny-ddns-edge-script@^0.0.0");
+  assertIncludes(denoJson, "jsr:@zimme/bunny-ddns@^0.0.0");
   assertIncludes(
     denoJson,
     "jsr:@zimme/create-bunny-ddns@^0.0.0/provision",
@@ -120,6 +121,7 @@ Deno.test("scaffold writes a GitHub Action workflow when requested", async () =>
   const workflow = await Deno.readTextFile(
     `${directory}/.github/workflows/deploy.yml`,
   );
+  assertIncludes(workflow, "persist-credentials: false");
   assertIncludes(workflow, "deno install --frozen");
   assertIncludes(workflow, "deno-version: 2.9.3");
   assertIncludes(workflow, "script_id: ${{ secrets.SCRIPT_ID }}");
@@ -1055,4 +1057,102 @@ Deno.test("scaffolds require client JSON without emitting legacy authentication 
       "Client configuration example did not match the requested identity and scope",
     );
   }
+});
+
+Deno.test("Bunny provisioning rejects mismatched CurrentPage during collision checks", async () => {
+  const fetcher = () =>
+    Promise.resolve(Response.json({
+      Items: [],
+      CurrentPage: 2,
+      HasMoreItems: false,
+    }));
+
+  let message = "";
+  try {
+    await provisionBunnyEdgeScript({
+      apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
+      scriptName: "home-ddns",
+      ddnsSharedSecret: DDNS_SECRET,
+      ddnsUsername: "inadyn",
+      allowedHosts: "home.example.com",
+      allowedZones: "",
+    }, fetcher as typeof fetch);
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+
+  assertIncludes(message, "unexpected Edge Script page");
+});
+
+Deno.test("Bunny provisioning caps collision pagination at MAX_EDGE_SCRIPT_PAGES", async () => {
+  let requests = 0;
+  const fetcher = (url: string | URL | Request) => {
+    requests += 1;
+    const page = Number(new URL(String(url)).searchParams.get("page") ?? "1");
+    return Promise.resolve(Response.json({
+      Items: [{ Id: page, Name: `other-${page}`, Deleted: false }],
+      CurrentPage: page,
+      HasMoreItems: true,
+    }));
+  };
+
+  let message = "";
+  try {
+    await provisionBunnyEdgeScript({
+      apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
+      scriptName: "home-ddns",
+      ddnsSharedSecret: DDNS_SECRET,
+      ddnsUsername: "inadyn",
+      allowedHosts: "home.example.com",
+      allowedZones: "",
+    }, fetcher as typeof fetch);
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+
+  assertIncludes(message, "more than 20 Edge Script pages");
+  if (requests !== 20) {
+    throw new Error(`Expected 20 collision requests, got ${requests}`);
+  }
+});
+
+Deno.test("Bunny provisioning cancels unconsumed error response bodies", async () => {
+  let cancelled = false;
+  const fetcher = () =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        { status: 502 },
+      ),
+    );
+
+  let message = "";
+  try {
+    await provisionBunnyEdgeScript({
+      apiKey: "account-key",
+      runtimeApiKey: "runtime-key",
+      scriptName: "home-ddns",
+      ddnsSharedSecret: DDNS_SECRET,
+      ddnsUsername: "inadyn",
+      allowedHosts: "home.example.com",
+      allowedZones: "",
+    }, fetcher as typeof fetch);
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+
+  assertIncludes(message, "HTTP 502");
+  if (!cancelled) {
+    throw new Error("Expected unconsumed error response body to be cancelled.");
+  }
+});
+
+Deno.test("hand-maintained .d.ts declarations stay in sync with TypeScript sources", async () => {
+  await verifyPackageDeclarations({ packages: ["create-bunny-ddns"] });
 });

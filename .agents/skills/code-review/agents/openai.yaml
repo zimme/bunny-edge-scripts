@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Review"
+  short_description: "Review PRs for security and correctness"
+  default_prompt: "Use $code-review to review this diff for security, correctness, and test gaps."

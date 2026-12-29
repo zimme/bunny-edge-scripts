@@ -12,20 +12,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Validate and publish packages
+  prepare:
+    name: Verify release tag and version
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: release
+    timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write
       packages: read
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
@@ -34,10 +33,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Validate and publish in development container
+      - name: Initialize Compose workspace
+        run: sh .devcontainer/initialize.sh
+
+      - name: Verify release tag in development container
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
+          COMPOSE_BAKE: "false"
         with:
           env: |
             CI=true
@@ -47,7 +50,75 @@ jobs:
             RELEASE_TAG=${{ github.ref_name }}
           inheritEnv: true
           push: never
+          runCmd: deno task release:check
+
+      - name: Diagnose Dev Container startup
+        if: failure()
+        run: bash .devcontainer/diagnose.sh
+
+  publish:
+    name: Validate and publish packages
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+      attestations: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Authenticate to GitHub Container Registry
+        uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Initialize Compose workspace
+        run: sh .devcontainer/initialize.sh
+
+      - name: Validate and publish in development container
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        env:
+          TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
+          COMPOSE_BAKE: "false"
+        with:
+          env: |
+            CI=true
+            TMPDIR=/tmp
+            GH_TOKEN=${{ github.token }}
+            GITHUB_REPOSITORY=${{ github.repository }}
+            RELEASE_TAG=${{ github.ref_name }}
+            RELEASE_ARTIFACTS_DIR=.release/artifacts
+          inheritEnv: true
+          push: never
           runCmd: deno task release:publish
+
+      - name: Check for published npm artifacts
+        id: artifacts
+        run: |
+          if compgen -G ".release/artifacts/*.tgz" >/dev/null; then
+            echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_artifacts=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest published npm artifacts
+        if: steps.artifacts.outputs.has_artifacts == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: .release/artifacts/*.tgz
+
+      - name: Diagnose Dev Container startup
+        if: failure()
+        run: bash .devcontainer/diagnose.sh
 
   github-release:
     name: Create GitHub release
@@ -62,6 +133,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
@@ -70,16 +142,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - name: Initialize Compose workspace
+        run: sh .devcontainer/initialize.sh
+
       - name: Create release in development container
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
+          COMPOSE_BAKE: "false"
         with:
           env: |
             CI=true
             TMPDIR=/tmp
             GH_TOKEN=${{ github.token }}
+            GITHUB_REPOSITORY=${{ github.repository }}
             RELEASE_TAG=${{ github.ref_name }}
           inheritEnv: true
           push: never
           runCmd: deno task release:create
+
+      - name: Diagnose Dev Container startup
+        if: failure()
+        run: bash .devcontainer/diagnose.sh

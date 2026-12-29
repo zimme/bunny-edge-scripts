@@ -1,33 +1,38 @@
 # AGENTS.md
 
 This repository is intentionally friendly to coding agents. This file is the
-canonical, cross-agent source for durable project instructions. Task-specific
-workflows live in `.agents/skills/` and should be loaded only when relevant.
+canonical, cross-agent source for durable project instructions. Read
+[Governance](GOVERNANCE.md) for human-vs-agent authority boundaries,
+[Documentation Instructions](docs/AGENTS.md) before editing docs,
+[GitHub Workflows Instructions](.github/workflows/AGENTS.md) before editing
+workflows, and the [Correctness Contract](docs/correctness.md) before changing
+runtime or security behavior. Task-specific workflows live in `.agents/skills/`
+and should be loaded only when relevant.
 
 ## Project intent
 
 This Deno-first monorepo is designed to publish two packages to JSR and npm:
 
-- `@zimme/bunny-ddns-edge-script`: secure DynDNS-compatible Bunny DNS updates.
+- `@zimme/bunny-ddns`: secure DynDNS-compatible Bunny DNS updates.
 - `@zimme/create-bunny-ddns`: a generator for personal DDNS deployment repos.
 
 The runtime package executes on Bunny Edge Scripting. DDNS clients receive a
 limited shared secret; Bunny API keys remain in the Edge Script environment.
 
-The unpublished `experiments/http-ws-tunnel/` directory contains an isolated
-WebSocket rendezvous probe. Keep it outside DDNS package releases and generator
-output. Its instance-local routing is not a hosted affinity guarantee. Use
-`deno task experiment:tunnel` for its local checks; do not deploy hosted probes
-without explicit authorization.
+Stateful reverse tunnels and WebSocket rendezvous routing are excluded from this
+repository; read
+[ADR-0003](docs/decisions/ADR-0003-exclude-stateful-reverse-tunnels-from-edge-scripting.md)
+before proposing another Edge Script tunnel.
 
 ## Execution environment
 
 Use the Docker Compose-native development container for repository work. The
 Dockerfile and Compose file are authoritative; Dev Container tooling only
 attaches editor customizations to the same Compose service. From any host with
-Docker Compose:
+Docker Compose, initialize a per-worktree project name first:
 
 ```sh
+sh .devcontainer/initialize.sh
 docker compose -f .devcontainer/compose.yaml up --build --detach --wait development
 docker compose -f .devcontainer/compose.yaml exec --user vscode development <command>
 docker compose -f .devcontainer/compose.yaml down
@@ -36,10 +41,14 @@ docker compose -f .devcontainer/compose.yaml down
 The equivalent Deno task aliases are:
 
 ```sh
+sh .devcontainer/initialize.sh
 deno task devcontainer:up
 deno task devcontainer:exec <command>
 deno task devcontainer:down
 ```
+
+If Dev Container startup or CI container execution fails, inspect host resources
+and container logs with `bash .devcontainer/diagnose.sh`.
 
 When already inside the container, run commands directly. The GitHub Copilot
 setup workflow starts the same container before the coding agent begins. CI,
@@ -64,13 +73,45 @@ deno task fmt
 deno task lint
 deno task check
 deno task docs:check
+deno task docs:lint
+deno task workflows:check
+deno task secrets:check
+deno task shellcheck
+deno task mutations:check
 deno task test
 deno task build
+deno task validate:fast
 deno task validate
 ```
 
-`deno task validate` is the complete local and CI check. Do not invent CI-only
-commands; use `CI=true` when behavior genuinely needs to differ in CI.
+`deno task validate:fast` runs the fast inner-loop checks (`agents:check`,
+`fmt:check`, `spellcheck`, `docs:lint`, `workflows:check`, `secrets:check`,
+`shellcheck`, `lint`, `check`, `docs:check`, and `test`). `deno task validate`
+is the complete local and CI check (adding `doctor`, `deno ci`, `commits:check`,
+`mutations:check`, `build`, `smoke`, `audit`, and `publish:dry-run`). Do not
+invent CI-only commands; use `CI=true` when behavior genuinely needs to differ
+in CI.
+
+## Authority boundaries
+
+Aligned with [Governance](GOVERNANCE.md):
+
+- **Always**: Run focused tests and `deno task validate:fast` while iterating;
+  run `deno task validate` inside the Dev Container before handoff; keep changes
+  within accepted ADRs in [`docs/decisions/`](docs/decisions/README.md); update
+  focused tests, mutation witnesses in `scripts/check_mutations.ts`, and living
+  docs alongside code changes; follow Conventional Commits and tracked hooks.
+- **Ask First**: Any change to product direction, DynDNS protocol behavior, or
+  incompatible (`MAJOR`) public APIs; weakening any security default or
+  `SAFE AI HANDOFF` / private-terminal boundary; creating, accepting, or
+  superseding an ADR; preparing or tagging a release; mutating live Bunny
+  resources.
+- **Never**: Bypass `.githooks/commit-msg` or `.githooks/pre-push`; hand-edit
+  `CHANGELOG.md`, `packages/*/dist/`, or `examples/*/generated/`; commit, print,
+  or pass Bunny API keys, `DDNS_CLIENTS` secrets, or publish tokens; run a
+  consumer repository's `deno task provision` or ask users to enter credentials
+  into an agent-controlled terminal; publish packages or approve protected
+  GitHub `release` environments autonomously.
 
 ## Engineering rules
 
@@ -111,7 +152,7 @@ commands; use `CI=true` when behavior genuinely needs to differ in CI.
 
 Before handing off a code or configuration change:
 
-1. Run focused tests while iterating.
+1. Run focused tests and `deno task validate:fast` while iterating.
 2. Run `deno task validate` inside the Dev Container.
 3. Review the final diff for regressions, generated files, secrets, and
    unrelated changes.
@@ -129,13 +170,25 @@ explicitly when no findings remain and name residual test gaps.
 
 ## Repository map
 
-- `packages/bunny-ddns-edge-script/src/app.js`: DDNS and Bunny DNS logic.
+- `packages/bunny-ddns/src/app.js`: DDNS and Bunny DNS logic.
 - `packages/create-bunny-ddns/src/`: scaffold generator implementation.
 - `AI_SETUP.md`: consumer-facing AI agent runbook for end-to-end DDNS setup.
+- `GOVERNANCE.md`: human maintainer vs. AI agent decision boundaries.
+- `docs/AGENTS.md`: documentation ownership, prose rules, and ADR/RFC
+  lifecycles.
+- `docs/correctness.md`: trust-boundary invariants and mutation witness rules.
+- `docs/decisions/`, `docs/rfcs/`, `docs/experiments/`: architectural decisions,
+  specs, and experiment records.
 - `packages/*/tests/`: package-focused tests.
 - `examples/ddns-edge-script-repo/`: minimal DDNS consumer deployment
   repository.
 - `scripts/build_npm_package.ts`: generated npm package artifacts.
+- `scripts/check_docs.ts`: Markdown lint, links/anchors, governance, and drift
+  guard.
+- `scripts/check_mutations.ts`: security mutation witnesses for DDNS guards.
+- `scripts/check_secrets.ts`: secret-pattern scanner across workspace files.
+- `scripts/check_workflows.ts`: GitHub Actions workflow policy linter.
+- `scripts/verify_dts.ts`: bidirectional `.d.ts` declaration parity verifier.
 - `scripts/verify_release_version.ts`: release/package version guard.
 - `scripts/set_version.ts`: lockstep release-version updater.
 - `scripts/prepare_release.ts`: guarded version preparation and validation.
@@ -145,14 +198,24 @@ explicitly when no findings remain and name residual test gaps.
 - `scripts/publish_packages.ts`: retry-safe JSR and npm package publication.
 - `scripts/verify_agent_config.ts`: instruction, skill, metadata, and shim
   guard.
-- `.devcontainer/`: shared local, CI, Codespaces, and agent environment.
+- `.devcontainer/`: shared local, CI, Codespaces, and agent environment,
+  including `.devcontainer/initialize.sh` and `.devcontainer/diagnose.sh`.
 - `.agents/skills/`: discoverable task-specific Agent Skills.
 - `.github/workflows/`: thin CI, Dev Container prebuild, security, agent setup,
-  and release wrappers.
+  and release wrappers (see `.github/workflows/AGENTS.md`).
 
-## Task skills
+## Skill routing
 
-Use a matching skill from `.agents/skills/` for DDNS behavior, Bunny DNS API,
-deployment/release, or security-configuration work. `SKILLS.md` is the
-human-readable index; each `SKILL.md` is the executable source. Use
-`setup-bunny-ddns` when creating a consumer's personal deployment repository.
+Load only the skill in `.agents/skills/` matching the current task. `SKILLS.md`
+is the human-readable index; each `SKILL.md` is the executable source.
+
+| Skill                           | When to load                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `change-bunny-dns-api`          | Bunny zone discovery, record matching, creation, mutation payloads, pagination, or subrequest budgets |
+| `change-ddns-behavior`          | DDNS endpoint parsing, Basic Auth, response codes, hostnames, IPs, or record-update behavior          |
+| `change-deployment`             | Dev Containers, Docker Compose, Bunny deployment, package builds, publishing, or releases             |
+| `change-security-configuration` | Environment variables or configuration affecting auth, scoping, secrets, or transport trust           |
+| `code-review`                   | Reviewing PRs or diffs for security, correctness, documentation drift, and test gaps                  |
+| `correctness-design`            | Designing or changing trust boundaries, stateful flows, effects, or DDNS mutation witnesses           |
+| `github-actions`                | Creating, modifying, or reviewing `.github/workflows/` or generated workflow templates                |
+| `setup-bunny-ddns`              | Creating, validating, or handing off a personal Bunny DDNS deployment repository                      |

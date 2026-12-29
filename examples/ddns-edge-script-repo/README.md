@@ -1,7 +1,7 @@
 # Bunny DDNS Edge Script Repository Example
 
 This directory shows the small repository shape used to deploy
-`@zimme/bunny-ddns-edge-script` as a bunny.net Standalone Edge Script.
+`@zimme/bunny-ddns` as a bunny.net Standalone Edge Script.
 
 The example import tracks the monorepo package version and is updated by release
 preparation. It installs independently only when that version is present on JSR;
@@ -54,7 +54,7 @@ Add these as Bunny Environment Secrets:
 Configure the initial client with username `inadyn`, its own password-manager
 secret, and `allowedHosts: ["home.example.com"]` in the private `DDNS_CLIENTS`
 JSON. Follow the
-[runtime client configuration guide](../../packages/bunny-ddns-edge-script#individual-client-credentials)
+[runtime client configuration guide](../../packages/bunny-ddns#individual-client-credentials)
 for the full schema. Every client needs its own explicit scope or deliberate
 `allowAllHosts=true` acknowledgement in addition to the global scope below.
 Never commit secret JSON or pass it through an AI terminal. The old
@@ -63,7 +63,7 @@ unsupported and must be absent.
 
 To use a scoped runtime key, add the non-secret `DDNS_ZONE_IDS` variable and
 grant the key `DnsZone.Update` only for those zones. See the
-[scoped key setup guide](../../packages/bunny-ddns-edge-script#use-a-key-scoped-to-selected-dns-zones)
+[scoped key setup guide](../../packages/bunny-ddns#use-a-key-scoped-to-selected-dns-zones)
 before changing the runtime key.
 
 Authorization must include at least one of:
@@ -75,8 +75,8 @@ Authorization must include at least one of:
 When both allow lists are present, the hostname and selected Bunny zone must
 both match. Deny lists always win. Use [`.env.example`](.env.example) as the
 non-secret Bunny configuration checklist. See the
-[runtime package README](../../packages/bunny-ddns-edge-script) for every
-configuration option.
+[runtime package README](../../packages/bunny-ddns) for every configuration
+option.
 
 ## GitHub Action Upload
 
@@ -92,7 +92,7 @@ remain Bunny Environment Secrets and must not be stored in GitHub.
 Use an explicit-address update URL:
 
 ```conf
-custom bunny-ddns-edge-script {
+custom bunny-ddns {
     username    = "inadyn"
     password    = "use-a-long-random-ddns-secret"
     ddns-server = "ddns.example.com"

@@ -4,7 +4,7 @@ import * as BunnySDK from "@bunny.net/edgescript-sdk";
 import {
   createBunnyDdnsHandler,
   readBunnyDdnsConfigFromEnv,
-} from "@zimme/bunny-ddns-edge-script";
+} from "@zimme/bunny-ddns";
 
 const config = readBunnyDdnsConfigFromEnv({
   get(name: string) {

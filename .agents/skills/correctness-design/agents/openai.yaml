@@ -1,0 +1,4 @@
+interface:
+  display_name: "Correctness Design"
+  short_description: "Design invariants and mutation witnesses"
+  default_prompt: "Use $correctness-design to specify invariants, tests, and mutation witnesses for this change."

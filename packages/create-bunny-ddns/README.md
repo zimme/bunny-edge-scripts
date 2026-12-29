@@ -1,7 +1,7 @@
 # @zimme/create-bunny-ddns
 
 A Deno generator for small, reproducible repositories that deploy
-`@zimme/bunny-ddns-edge-script` to bunny.net Edge Scripting.
+`@zimme/bunny-ddns` to bunny.net Edge Scripting.
 
 > Registry commands require a published signed release. A manifest version of
 > `0.0.0` identifies an unreleased source checkout. Verify
@@ -47,21 +47,21 @@ deno create jsr:@zimme/create-bunny-ddns -- [directory] [options]
 npm init @zimme/bunny-ddns [directory] -- [options]
 ```
 
-| Option                   | Default                     | Description                                                                             |
-| ------------------------ | --------------------------- | --------------------------------------------------------------------------------------- |
-| `--dir <path>`           | `my-bunny-ddns-edge-script` | Target directory. A positional directory is also accepted.                              |
-| `--deploy <mode>`        | `bunny-git`                 | `bunny-git` or `github-action`.                                                         |
-| `--registry <registry>`  | `jsr`                       | Use `jsr` or `npm` imports in the generated project.                                    |
-| `--version <range>`      | Current package version     | Runtime and provisioning range. Release preparation updates this default automatically. |
-| `--username <name>`      | `inadyn`                    | Basic Auth username of the initial client.                                              |
-| `--allowed-hosts <list>` | Empty                       | Initial comma-separated `DDNS_ALLOWED_HOSTS`.                                           |
-| `--allowed-zones <list>` | Empty                       | Initial comma-separated `DDNS_ALLOWED_ZONES`.                                           |
-| `--allow-all-hosts`      | Off                         | Explicitly grant account-wide hostname access instead of using an allow list.           |
-| `--no-install`           | Off                         | Skip dependency resolution and `deno.lock` creation.                                    |
-| `--force`                | Off                         | Write into a non-empty directory. Symlinked outputs are still rejected.                 |
-| `--dry-run`              | Off                         | Validate options and list files without writing them.                                   |
-| `-y`, `--yes`            | Off                         | Accept non-secret defaults without prompts.                                             |
-| `-h`, `--help`           |                             | Show CLI help.                                                                          |
+| Option                   | Default                 | Description                                                                             |
+| ------------------------ | ----------------------- | --------------------------------------------------------------------------------------- |
+| `--dir <path>`           | `my-bunny-ddns`         | Target directory. A positional directory is also accepted.                              |
+| `--deploy <mode>`        | `bunny-git`             | `bunny-git` or `github-action`.                                                         |
+| `--registry <registry>`  | `jsr`                   | Use `jsr` or `npm` imports in the generated project.                                    |
+| `--version <range>`      | Current package version | Runtime and provisioning range. Release preparation updates this default automatically. |
+| `--username <name>`      | `inadyn`                | Basic Auth username of the initial client.                                              |
+| `--allowed-hosts <list>` | Empty                   | Initial comma-separated `DDNS_ALLOWED_HOSTS`.                                           |
+| `--allowed-zones <list>` | Empty                   | Initial comma-separated `DDNS_ALLOWED_ZONES`.                                           |
+| `--allow-all-hosts`      | Off                     | Explicitly grant account-wide hostname access instead of using an allow list.           |
+| `--no-install`           | Off                     | Skip dependency resolution and `deno.lock` creation.                                    |
+| `--force`                | Off                     | Write into a non-empty directory. Symlinked outputs are still rejected.                 |
+| `--dry-run`              | Off                     | Validate options and list files without writing them.                                   |
+| `-y`, `--yes`            | Off                     | Accept non-secret defaults without prompts.                                             |
+| `-h`, `--help`           |                         | Show CLI help.                                                                          |
 
 Interactive mode asks only for non-secret project configuration. The generator
 itself has no Bunny network permission and never requests a Bunny API key or
@@ -147,9 +147,9 @@ scope in both the client policy and global configuration.
 
 Keep the global scope from `.env.example`; global and client policies must both
 allow an update, and deny rules always win. See the
-[runtime configuration guide](../bunny-ddns-edge-script#individual-client-credentials)
-for the JSON schema, rotation, and revocation. Never save real client JSON in
-the generated repository or an agent terminal. The old `DDNS_SHARED_SECRET`,
+[runtime configuration guide](../bunny-ddns#individual-client-credentials) for
+the JSON schema, rotation, and revocation. Never save real client JSON in the
+generated repository or an agent terminal. The old `DDNS_SHARED_SECRET`,
 `DDNS_SHARED_SECRETS`, and `DDNS_USERNAME` settings are unsupported.
 
 Configure DDNS clients to force periodic updates even if their IP is unchanged.
@@ -187,7 +187,7 @@ or wait on its prompts.
 Give an agent working from the source repository:
 
 > Set up Bunny DDNS for me in a new private GitHub repository named
-> `<repo-name>` using <https://github.com/zimme/bunny-edge-scripts>. The verify
+> `<repo-name>` using <https://github.com/zimme/bunny-edge-scripts>. Then verify
 > that the required package version is published, follow `AI_SETUP.md`, and use
 > the checked-out generator with `--no-install` if it is not. Never ask for
 > credentials or run `deno task provision`. Complete non-secret setup, then stop

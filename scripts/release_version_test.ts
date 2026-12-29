@@ -199,8 +199,7 @@ Deno.test("release manifests include the generator's scaffold version", async ()
     exampleImportMapPath,
     JSON.stringify({
       imports: {
-        "@zimme/bunny-ddns-edge-script":
-          "jsr:@zimme/bunny-ddns-edge-script@^1.2.0",
+        "@zimme/bunny-ddns": "jsr:@zimme/bunny-ddns@^1.2.0",
       },
     }),
   );
@@ -249,8 +248,7 @@ Deno.test("release manifests reject a stale checked example import", async () =>
     exampleImportMapPath,
     JSON.stringify({
       imports: {
-        "@zimme/bunny-ddns-edge-script":
-          "jsr:@zimme/bunny-ddns-edge-script@^1.0.0",
+        "@zimme/bunny-ddns": "jsr:@zimme/bunny-ddns@^1.0.0",
       },
     }),
   );

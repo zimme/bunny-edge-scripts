@@ -8,84 +8,89 @@ import {
   curateReleaseWriterTransform,
   type ReleaseCommit,
 } from "./release_notes.ts";
-import { assertReleaseVersion } from "./release_version.ts";
+import {
+  assertReleaseVersion,
+  findLatestReleaseVersion,
+} from "./release_version.ts";
 
-const tag = Deno.env.get("RELEASE_TAG")?.trim();
-const dryRun = Deno.args.length === 1 && Deno.args[0] === "--dry-run";
-if (Deno.args.length > (dryRun ? 1 : 0)) {
-  throw new Error("Usage: create_github_release.ts [--dry-run]");
-}
-if (!tag) {
-  throw new Error("RELEASE_TAG is required.");
-}
-assertReleaseVersion(tag);
-if (!dryRun && !Deno.env.get("GH_TOKEN")) {
-  throw new Error("GH_TOKEN is required.");
+export function findPreviousReleaseTag(
+  tags: string[],
+  currentTag: string,
+): string | undefined {
+  return findLatestReleaseVersion(tags, currentTag);
 }
 
-const tagCommit = await commandOutput("git", [
-  "rev-parse",
-  "--verify",
-  `refs/tags/${tag}^{commit}`,
-]);
-const headCommit = await commandOutput("git", ["rev-parse", "HEAD"]);
-if (tagCommit !== headCommit) {
-  throw new Error(`Release tag ${tag} does not point to HEAD.`);
+if (import.meta.main) {
+  await main();
 }
 
-const mergedTags = (await commandOutput("git", [
-  "tag",
-  "--merged",
-  tag,
-  "--sort=-version:refname",
-])).split("\n").filter(Boolean);
-const previousTag = mergedTags.find((candidate) => {
-  if (candidate === tag) {
-    return false;
+async function main(): Promise<void> {
+  const tag = Deno.env.get("RELEASE_TAG")?.trim();
+  const dryRun = Deno.args.length === 1 && Deno.args[0] === "--dry-run";
+  if (Deno.args.length > (dryRun ? 1 : 0)) {
+    throw new Error("Usage: create_github_release.ts [--dry-run]");
   }
-  try {
-    assertReleaseVersion(candidate);
-    return true;
-  } catch {
-    return false;
+  if (!tag) {
+    throw new Error("RELEASE_TAG is required.");
   }
-});
+  assertReleaseVersion(tag);
+  if (!dryRun && !Deno.env.get("GH_TOKEN")) {
+    throw new Error("GH_TOKEN is required.");
+  }
 
-await Deno.mkdir(".release", { recursive: true });
-const notesPath = ".release/RELEASE_NOTES.md";
-const changelogPath = ".release/CHANGELOG.md";
-await generateChangelog(notesPath, {
-  from: previousTag,
-  releaseCount: 0,
-  to: tag,
-});
-await generateChangelog(changelogPath, { releaseCount: 0 });
+  const tagCommit = await commandOutput("git", [
+    "rev-parse",
+    "--verify",
+    `refs/tags/${tag}^{commit}`,
+  ]);
+  const headCommit = await commandOutput("git", ["rev-parse", "HEAD"]);
+  if (tagCommit !== headCommit) {
+    throw new Error(`Release tag ${tag} does not point to HEAD.`);
+  }
 
-if (dryRun) {
-  console.log(`Generated ${notesPath} and ${changelogPath}.`);
-  Deno.exit(0);
-}
+  const mergedTags = (await commandOutput("git", [
+    "tag",
+    "--merged",
+    tag,
+  ])).split("\n").filter(Boolean);
+  const previousTag = findPreviousReleaseTag(mergedTags, tag);
 
-const args = [
-  "release",
-  "create",
-  tag,
-  "--verify-tag",
-  "--title",
-  tag,
-  "--notes-file",
-  notesPath,
-  `${changelogPath}#CHANGELOG.md`,
-];
-args.push(tag.includes("-") ? "--prerelease" : "--latest");
+  await Deno.mkdir(".release", { recursive: true });
+  const notesPath = ".release/RELEASE_NOTES.md";
+  const changelogPath = ".release/CHANGELOG.md";
+  await generateChangelog(notesPath, {
+    from: previousTag,
+    releaseCount: 0,
+    to: tag,
+  });
+  await generateChangelog(changelogPath, { releaseCount: 0 });
 
-const status = await new Deno.Command("gh", {
-  args,
-  stderr: "inherit",
-  stdout: "inherit",
-}).spawn().status;
-if (!status.success) {
-  throw new Error("GitHub release creation failed.");
+  if (dryRun) {
+    console.log(`Generated ${notesPath} and ${changelogPath}.`);
+    Deno.exit(0);
+  }
+
+  const args = [
+    "release",
+    "create",
+    tag,
+    "--verify-tag",
+    "--title",
+    tag,
+    "--notes-file",
+    notesPath,
+    `${changelogPath}#CHANGELOG.md`,
+  ];
+  args.push(tag.includes("-") ? "--prerelease" : "--latest");
+
+  const status = await new Deno.Command("gh", {
+    args,
+    stderr: "inherit",
+    stdout: "inherit",
+  }).spawn().status;
+  if (!status.success) {
+    throw new Error("GitHub release creation failed.");
+  }
 }
 
 async function generateChangelog(

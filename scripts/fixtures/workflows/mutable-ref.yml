@@ -1,0 +1,12 @@
+# expect: not pinned to a full commit SHA
+name: bad
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false

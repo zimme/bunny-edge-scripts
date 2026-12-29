@@ -74,8 +74,7 @@ is retained only for npm tarball validation and publication.
 For release and compatibility purposes, the public API is:
 
 - The package-root exports declared in each package's `src/mod.*`
-- The environment variables documented in
-  `packages/bunny-ddns-edge-script/README.md`
+- The environment variables documented in `packages/bunny-ddns/README.md`
 - The documented HTTP endpoints, parameters, and DDNS response codes
 
 Internal helpers in package implementation files are not part of the stable
@@ -116,9 +115,15 @@ and attaches the complete changelog to the GitHub release.
 
 ## Pull Request Expectations
 
+- Follow [Governance](GOVERNANCE.md) for human-maintainer vs. AI agent decision
+  boundaries and [Documentation Instructions](docs/AGENTS.md) for
+  current-reality documentation placement, link hygiene, ADRs, and RFCs.
 - Keep the package easy to consume from a tiny Bunny Edge Script repo.
-- Preserve secure defaults.
-- Add or update tests for behavior changes.
+- Preserve secure defaults and satisfy the
+  [Correctness Contract](docs/correctness.md) (behavior tests and mutation
+  witnesses for security-sensitive guards).
+- Run `deno task validate` inside the Dev Container before opening or merging a
+  pull request.
 - Update the applicable root, package, example, security, or setup documentation
   when configuration, endpoints, response codes, packaging, or deploy behavior
   changes.

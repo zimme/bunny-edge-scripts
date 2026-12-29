@@ -1,7 +1,7 @@
 {
   "name": "@zimme/create-bunny-ddns",
   "version": "0.0.0",
-  "description": "Scaffold a Deno Bunny Edge Script repo that uses @zimme/bunny-ddns-edge-script.",
+  "description": "Scaffold a Deno Bunny Edge Script repo that uses @zimme/bunny-ddns.",
   "type": "module",
   "license": "MIT",
   "author": "zimme",

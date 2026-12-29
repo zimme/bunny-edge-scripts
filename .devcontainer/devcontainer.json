@@ -27,8 +27,7 @@
         "deno.enablePaths": [
           "packages",
           "examples",
-          "scripts",
-          "experiments"
+          "scripts"
         ],
         "editor.formatOnSave": true,
         "editor.defaultFormatter": "denoland.vscode-deno"

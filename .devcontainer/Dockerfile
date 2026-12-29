@@ -56,6 +56,11 @@ RUN command -v curl \
     && gh --version | head -n 1 | grep -q "^gh version ${GH_VERSION} " \
     && copilot --version | grep -q "${COPILOT_VERSION}"
 
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends shellcheck \
+    && rm -rf /var/lib/apt/lists/* \
+    && command -v shellcheck
+
 ENV DENO_DIR=/deno-dir \
     DENO_NO_PROMPT=1 \
     DENO_NO_UPDATE_CHECK=1
@@ -63,8 +68,8 @@ ENV DENO_DIR=/deno-dir \
 WORKDIR /tmp/bunny-edge-scripts
 
 COPY deno.json deno.lock ./
-COPY packages/bunny-ddns-edge-script/deno.json \
-    packages/bunny-ddns-edge-script/
+COPY packages/bunny-ddns/deno.json \
+    packages/bunny-ddns/
 COPY packages/create-bunny-ddns/deno.json packages/create-bunny-ddns/
 
 RUN deno ci \

@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub Actions"
+  short_description: "Maintain secure GitHub Actions workflows"
+  default_prompt: "Use $github-actions to update and validate these GitHub Actions workflows."

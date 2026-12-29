@@ -27,9 +27,9 @@ const packageExpectations: Array<{
   expectation: PackageExpectation;
 }> = [
   {
-    directory: "packages/bunny-ddns-edge-script",
+    directory: "packages/bunny-ddns",
     expectation: {
-      name: "@zimme/bunny-ddns-edge-script",
+      name: "@zimme/bunny-ddns",
       files: [
         ".env.example",
         "LICENSE",
@@ -116,7 +116,7 @@ export async function withVerifiedNpmPackages<T>(
       "--input-type=module",
       "--eval",
       [
-        'const runtime = await import("@zimme/bunny-ddns-edge-script");',
+        'const runtime = await import("@zimme/bunny-ddns");',
         'if (typeof runtime.createBunnyDdnsHandler !== "function")',
         '  throw new Error("Missing createBunnyDdnsHandler export");',
         'if (typeof runtime.readBunnyDdnsConfigFromEnv !== "function")',
