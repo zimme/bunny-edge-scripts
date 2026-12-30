@@ -109,6 +109,27 @@ Deno.test("stageReleaseInputs rejects invalid commit, run_id, and run_attempt", 
   }
 });
 
+Deno.test("stageReleaseInputs rejects stray files in artifactsDir", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "stage-inputs-stray-" });
+  try {
+    await createValidArtifactsDir(dir);
+    await Deno.writeTextFile(`${dir}/oci-digests.json`, "{}\n");
+    await assert.rejects(
+      () =>
+        stageReleaseInputs({
+          artifactsDir: dir,
+          commit: VALID_COMMIT,
+          version: "1.0.0-rc.5",
+          runId: 123456,
+          runAttempt: 1,
+        }),
+      /unexpected: oci-digests\.json/,
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
 Deno.test("readLockstepPackageVersion reads matching workspace versions", async () => {
   const version = await readLockstepPackageVersion(".");
   assert.ok(version.length > 0);

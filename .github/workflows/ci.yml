@@ -53,8 +53,8 @@ jobs:
           push: never
           runCmd: >-
             deno task validate && if [ "$GITHUB_EVENT_NAME" = "push" ] && [
-            "$GITHUB_REF" = "refs/heads/main" ]; then deno task build:targets &&
-            deno task release:stage-inputs; fi
+            "$GITHUB_REF" = "refs/heads/main" ]; then rm -rf .release/artifacts
+            && deno task build:targets && deno task release:stage-inputs; fi
 
       - name: Upload tested release inputs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

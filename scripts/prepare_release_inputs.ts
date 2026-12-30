@@ -221,6 +221,33 @@ function parsePositiveSafeInt(value: number, label: string): number {
   return value;
 }
 
+export async function assertExactReleaseInputFiles(
+  artifactsDir: string,
+): Promise<void> {
+  const actual: string[] = [];
+  for await (const entry of Deno.readDir(artifactsDir)) {
+    actual.push(entry.name);
+  }
+  actual.sort();
+  const expected = [...EXPECTED_RELEASE_INPUT_FILES];
+  const unexpected = actual.filter((name) => !expected.includes(name));
+  const missing = expected.filter((name) => !actual.includes(name));
+  if (unexpected.length > 0 || missing.length > 0) {
+    const parts: string[] = [];
+    if (unexpected.length > 0) {
+      parts.push(`unexpected: ${unexpected.join(", ")}`);
+    }
+    if (missing.length > 0) {
+      parts.push(`missing: ${missing.join(", ")}`);
+    }
+    throw new Error(
+      `Release inputs directory ${artifactsDir} does not match expected files (${
+        parts.join("; ")
+      }).`,
+    );
+  }
+}
+
 export async function stageReleaseInputs(
   options: StageReleaseInputsOptions,
 ): Promise<BuildMetadata> {
@@ -246,6 +273,7 @@ export async function stageReleaseInputs(
     `${artifactsDir}/build.json`,
     `${JSON.stringify(metadata, null, 2)}\n`,
   );
+  await assertExactReleaseInputFiles(artifactsDir);
   return metadata;
 }
 
