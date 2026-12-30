@@ -11,7 +11,7 @@
     "@zimme/bunny-gitops": "./packages/bunny-gitops/src/mod.ts",
     "conventional-changelog": "npm:conventional-changelog@8.1.0",
     "conventional-changelog-conventionalcommits": "npm:conventional-changelog-conventionalcommits@10.2.1",
-    "cspell": "npm:cspell@10.0.1",
+    "cspell": "npm:cspell@10.7.0",
     "fast-uri": "npm:fast-uri@3.1.9",
     "js-yaml": "npm:js-yaml@4.3.2",
     "smol-toml": "npm:smol-toml@1.9.1",
