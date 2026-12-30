@@ -17,6 +17,7 @@ Deno.test("scaffoldIacRepo dry-run returns declarative IaC files and valid manif
   assert.deepEqual(result.files, [
     "bunny-edge-scripts.json",
     ".github/workflows/check.yml",
+    ".github/workflows/check-updates.yml",
     ".gitignore",
     "AGENTS.md",
     ".agents/skills/setup-bunny-edge-scripts/SKILL.md",
@@ -122,6 +123,18 @@ Deno.test("scaffoldIacRepo README and AGENTS match examples/iac-repo and omit re
     );
     const exampleSkill = await Deno.readTextFile(exampleSkillUrl);
     assert.equal(generatedSkill, exampleSkill);
+
+    for (const wf of ["check.yml", "check-updates.yml"]) {
+      const generatedWf = await Deno.readTextFile(
+        `${dir}/.github/workflows/${wf}`,
+      );
+      const exampleWfUrl = new URL(
+        `../../../examples/iac-repo/.github/workflows/${wf}`,
+        import.meta.url,
+      );
+      const exampleWf = await Deno.readTextFile(exampleWfUrl);
+      assert.equal(generatedWf, exampleWf);
+    }
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

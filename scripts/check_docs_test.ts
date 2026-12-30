@@ -228,6 +228,10 @@ Deno.test("checkDocs flags example vs generator template drift across all 6 file
       "name: Drifted\n",
     );
     await Deno.writeTextFile(
+      `${tempDir}/examples/iac-repo/.github/workflows/check-updates.yml`,
+      "name: Drifted Updates\n",
+    );
+    await Deno.writeTextFile(
       `${tempDir}/examples/iac-repo/.gitignore`,
       ".env\n",
     );
@@ -255,6 +259,10 @@ Deno.test("checkDocs flags example vs generator template drift across all 6 file
     const combined = report.errors.join("\n");
     assertStringIncludes(combined, "bunny-edge-scripts.json drifted");
     assertStringIncludes(combined, ".github/workflows/check.yml drifted");
+    assertStringIncludes(
+      combined,
+      ".github/workflows/check-updates.yml drifted",
+    );
     assertStringIncludes(combined, ".gitignore drifted");
     assertStringIncludes(combined, "AGENTS.md drifted");
     assertStringIncludes(combined, "README.md drifted");

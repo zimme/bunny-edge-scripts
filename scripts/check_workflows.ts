@@ -80,13 +80,16 @@ export async function checkGeneratedDeployWorkflow(): Promise<string[]> {
       directory: tempDir,
       force: true,
     });
-    const content = await Deno.readTextFile(
-      `${tempDir}/.github/workflows/check.yml`,
-    );
-    return checkWorkflowContent(
-      "generated:.github/workflows/check.yml",
-      content,
-    );
+    const violations: string[] = [];
+    for (const name of ["check.yml", "check-updates.yml"]) {
+      const content = await Deno.readTextFile(
+        `${tempDir}/.github/workflows/${name}`,
+      );
+      violations.push(
+        ...checkWorkflowContent(`generated:.github/workflows/${name}`, content),
+      );
+    }
+    return violations;
   } finally {
     await Deno.remove(tempDir, { recursive: true });
   }

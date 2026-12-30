@@ -50,7 +50,7 @@
     "shellcheck": "shellcheck -S warning .devcontainer/*.sh .githooks/* scripts/install.sh",
     "smoke": "deno task --filter @zimme/bunny-edge-scripts smoke",
     "spellcheck": "deno run -A cspell lint --config cspell.json --gitignore --dot --cache --no-progress .",
-    "test": "deno test --allow-env --allow-read --allow-write --allow-run=deno,git,zip,unzip scripts/*_test.ts && deno task --filter @zimme/bunny-ddns test && deno task --filter @zimme/bunny-gitops test && deno task --filter @zimme/bunny-edge-scripts test",
+    "test": "deno test --allow-env --allow-read --allow-write --allow-run=deno,git,zip,unzip,sh scripts/*_test.ts && deno task --filter @zimme/bunny-ddns test && deno task --filter @zimme/bunny-gitops test && deno task --filter @zimme/bunny-edge-scripts test",
     "validate": "deno task doctor && deno ci && deno task commits:check && deno task ci",
     "validate:fast": "deno task agents:check && deno fmt --check && deno task spellcheck && deno task docs:lint && deno task workflows:check && deno task secrets:check && deno task shellcheck && deno lint && deno task check && deno task docs:check && deno task test",
     "version:set": "deno run --allow-read=packages,examples/iac-repo/bunny-edge-scripts.json --allow-write=packages,examples/iac-repo/bunny-edge-scripts.json scripts/set_version.ts",

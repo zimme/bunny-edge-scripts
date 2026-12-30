@@ -24,7 +24,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUNNY_EDGE_SCRIPTS_VERIFY_ATTESTATION: "1"
         run: |
-          version=$(python3 -c 'import json; m = json.load(open("bunny-edge-scripts.json")); print(m["scripts"][0]["version"])')
+          version=$(jq -er '([.scripts[] | select(.artifact | startswith("ghcr.io/zimme/bunny-edge-scripts-")) | .version][0]) // .scripts[0].version' bunny-edge-scripts.json)
+          case "$version" in
+            ""|*[!0-9A-Za-z._-]*)
+              echo "Invalid release version in bunny-edge-scripts.json: $version" >&2
+              exit 1
+              ;;
+          esac
           export BUNNY_EDGE_SCRIPTS_VERSION="$version"
-          curl -fsSL "https://raw.githubusercontent.com/zimme/bunny-edge-scripts/${version}/scripts/install.sh" | sh
+          curl -fsSL "https://raw.githubusercontent.com/zimme/bunny-edge-scripts/refs/tags/${version}/scripts/install.sh" | sh
           "$HOME/.local/bin/bunny-edge-scripts" --validate bunny-edge-scripts.json --json

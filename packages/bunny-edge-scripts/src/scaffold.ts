@@ -159,10 +159,90 @@ jobs:
           GH_TOKEN: \${{ github.token }}
           BUNNY_EDGE_SCRIPTS_VERIFY_ATTESTATION: "1"
         run: |
-          version=\$(python3 -c 'import json; m = json.load(open("bunny-edge-scripts.json")); print(m["scripts"][0]["version"])')
+          version=\$(jq -er '([.scripts[] | select(.artifact | startswith("ghcr.io/zimme/bunny-edge-scripts-")) | .version][0]) // .scripts[0].version' bunny-edge-scripts.json)
+          case "\$version" in
+            ""|*[!0-9A-Za-z._-]*)
+              echo "Invalid release version in bunny-edge-scripts.json: \$version" >&2
+              exit 1
+              ;;
+          esac
           export BUNNY_EDGE_SCRIPTS_VERSION="\$version"
-          curl -fsSL "https://raw.githubusercontent.com/zimme/bunny-edge-scripts/\${version}/scripts/install.sh" | sh
+          curl -fsSL "https://raw.githubusercontent.com/zimme/bunny-edge-scripts/refs/tags/\${version}/scripts/install.sh" | sh
           "\$HOME/.local/bin/bunny-edge-scripts" --validate bunny-edge-scripts.json --json
+`;
+}
+
+export function generateCheckUpdatesWorkflow(): string {
+  return `name: Check for Bunny Edge Scripts updates
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check latest stable release and open update PR
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -eu
+          tag="\$(gh release view --repo zimme/bunny-edge-scripts --json tagName --jq '.tagName' 2>/dev/null || true)"
+          if [ -z "\$tag" ]; then
+            echo "No stable release published yet; skipping update check."
+            exit 0
+          fi
+          case "\$tag" in
+            *[!0-9A-Za-z._-]*)
+              echo "Unexpected release tag: \$tag" >&2
+              exit 1
+              ;;
+          esac
+          tmp="\$(mktemp -d)"
+          trap 'rm -rf "\$tmp"' EXIT
+          gh release download "\$tag" --repo zimme/bunny-edge-scripts --pattern "oci-digests.json" --dir "\$tmp"
+          gh attestation verify "\$tmp/oci-digests.json" --repo zimme/bunny-edge-scripts
+          jq --slurpfile rel "\$tmp/oci-digests.json" --arg ver "\$tag" '
+            .scripts |= map(
+              . as \$s |
+              (\$rel[0].artifacts | map(select((.ref | split(":")[0]) == \$s.artifact)) | .[0]) as \$match |
+              if \$match then .version = \$ver | .digest = \$match.digest else . end
+            )
+          ' bunny-edge-scripts.json > "\$tmp/bunny-edge-scripts.json"
+          mv "\$tmp/bunny-edge-scripts.json" bunny-edge-scripts.json
+          if git diff --quiet bunny-edge-scripts.json; then
+            echo "Already up to date with \$tag."
+            exit 0
+          fi
+          branch="chore/update-bunny-edge-scripts-\${tag}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "\$branch"
+          git add bunny-edge-scripts.json
+          git commit -m "chore(deps): update bunny-edge-scripts to \${tag}"
+          gh auth setup-git
+          git push --force-with-lease origin "\$branch"
+          existing="\$(gh pr list --head "\$branch" --state open --json number --jq 'length')"
+          if [ "\$existing" -eq 0 ]; then
+            gh pr create \\
+              --head "\$branch" \\
+              --title "chore(deps): update bunny-edge-scripts to \${tag}" \\
+              --body "Automated update to verified stable release \\\`\${tag}\\\` using attested \\\`oci-digests.json\\\`. Review the diff, merge when CI passes, and push a CalVer tag to deploy."
+          fi
 `;
 }
 
@@ -245,6 +325,7 @@ ${wrappedIntro}
 - \`bunny-edge-scripts.json\`: Desired Edge Script versions, GHCR OCI SHA-256
   digests, and non-secret environment variables.
 - \`.github/workflows/check.yml\`: Secret-free pull-request validation.
+- \`.github/workflows/check-updates.yml\`: Weekly attested update check.
 - \`AGENTS.md\` and \`.agents/skills/setup-bunny-edge-scripts/SKILL.md\`: AI agent
   instructions and credential boundaries.
 
@@ -352,6 +433,10 @@ export async function scaffoldIacRepo(
   const files: Array<{ path: string; content: string }> = [
     { path: "bunny-edge-scripts.json", content: buildManifestJson(options) },
     { path: ".github/workflows/check.yml", content: generateCheckWorkflow() },
+    {
+      path: ".github/workflows/check-updates.yml",
+      content: generateCheckUpdatesWorkflow(),
+    },
     { path: ".gitignore", content: generateGitignore() },
     { path: "AGENTS.md", content: generateAgentsMd() },
     {

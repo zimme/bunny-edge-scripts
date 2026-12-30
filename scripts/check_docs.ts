@@ -883,6 +883,7 @@ async function checkExampleTemplateSync(
       const exactFile of [
         "bunny-edge-scripts.json",
         ".github/workflows/check.yml",
+        ".github/workflows/check-updates.yml",
         ".gitignore",
         "LICENSE",
         "AGENTS.md",

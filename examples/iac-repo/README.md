@@ -8,6 +8,7 @@ Declarative multi-script deployment repository for
 - `bunny-edge-scripts.json`: Desired Edge Script versions, GHCR OCI SHA-256
   digests, and non-secret environment variables.
 - `.github/workflows/check.yml`: Secret-free pull-request validation.
+- `.github/workflows/check-updates.yml`: Weekly attested update check.
 - `AGENTS.md` and `.agents/skills/setup-bunny-edge-scripts/SKILL.md`: AI agent
   instructions and credential boundaries.
 
