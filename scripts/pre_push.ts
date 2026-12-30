@@ -63,7 +63,7 @@ export async function verifyPushedCommitMessages(
       "run",
       "-A",
       "--node-modules-dir=auto",
-      "npm:@commitlint/cli@21.2.1",
+      "npm:@commitlint/cli@21.3.0",
       "--from",
       from,
       "--to",

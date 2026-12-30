@@ -1,2 +1,2 @@
 #!/bin/sh
-exec deno run --quiet -A --node-modules-dir=auto npm:@commitlint/cli@21.2.1 --edit "$1"
+exec deno run --quiet -A --node-modules-dir=auto npm:@commitlint/cli@21.3.0 --edit "$1"
