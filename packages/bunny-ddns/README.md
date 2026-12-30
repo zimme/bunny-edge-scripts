@@ -213,6 +213,11 @@ Allow lists are cumulative:
 | `DDNS_ALLOW_INSECURE_HTTP` | `false`                 | Allows HTTP only for local development. Keep `false` in Bunny.                        |
 | `DDNS_API_BASE_URL`        | `https://api.bunny.net` | Alternate Bunny API base URL, primarily for tests. HTTP requires insecure local mode. |
 
+Always keep `ForceSSL: true` enabled on every certified hostname on the Edge
+Script's linked Pull Zone (`bunny-edge-scripts --initial-setup` does this
+automatically), because Bunny's edge may present `https:` in `request.url` even
+for plain HTTP visitor requests when `ForceSSL` is disabled.
+
 ## DDNS API
 
 ### Update

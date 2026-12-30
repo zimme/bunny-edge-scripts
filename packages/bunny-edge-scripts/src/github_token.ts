@@ -73,14 +73,20 @@ function renderFormHtml(repo: string, patUrl: string, state: string): string {
   <title>Bunny Edge Scripts - GitHub Read Token</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 20px; line-height: 1.5; }
+    ol { padding-left: 20px; }
+    li { margin-bottom: 8px; }
     input[type="password"] { width: 100%; padding: 10px; font-size: 14px; box-sizing: border-box; margin: 8px 0 16px; }
     button { padding: 10px 16px; font-size: 14px; cursor: pointer; }
   </style>
 </head>
 <body>
   <h1>GitHub Read Token</h1>
-  <p>Create a fine-grained read-only token (<code>contents: read</code> on <strong>${safeRepo}</strong> only):</p>
-  <p><a href="${safePatUrl}" target="_blank" rel="noreferrer noopener">Open GitHub token page</a></p>
+  <p>GitHub cannot pre-select a single repository from the URL, so scope the token manually before generating:</p>
+  <ol>
+    <li>Click <a href="${safePatUrl}" target="_blank" rel="noreferrer noopener">Open GitHub token page</a> (pre-fills name, description, owner, expiry, and <code>Contents: Read-only</code>).</li>
+    <li>Under <strong>Repository access</strong>, switch from <em>All repositories</em> to <strong>Only select repositories</strong> and choose <strong>${safeRepo}</strong>.</li>
+    <li>Confirm <strong>Repository permissions → Contents: Read-only</strong>, click <strong>Generate token</strong>, and paste it below.</li>
+  </ol>
   <form method="post" action="/submit">
     <input type="hidden" name="state" value="${safeState}">
     <label for="token">Paste fine-grained token (sent directly to Bunny as a write-only secret):</label>
@@ -147,7 +153,8 @@ export async function captureGitHubTokenViaLoopback(
         expectedOrigin = `http://127.0.0.1:${port}`;
         writeStderr(
           `Open this local form to provide a read-only GitHub token for ${options.repo}:\n  ${expectedOrigin}\n` +
-            `Create token URL:\n  ${patUrl}\n`,
+            `Create token URL:\n  ${patUrl}\n` +
+            `Important: on GitHub, select "Only select repositories" -> ${options.repo} (Contents: Read-only) before generating.\n`,
         );
         options.onReady?.(expectedOrigin);
         if (shouldOpenBrowser) {

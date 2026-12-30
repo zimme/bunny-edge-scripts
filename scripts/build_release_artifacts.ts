@@ -113,6 +113,19 @@ export function targetBinaryName(target?: string): string {
     : "bunny-edge-scripts";
 }
 
+export function compileAllowRunList(target?: string): string {
+  const os = target?.includes("darwin")
+    ? "darwin"
+    : target?.includes("windows")
+    ? "windows"
+    : target?.includes("linux")
+    ? "linux"
+    : Deno.build.os;
+  if (os === "darwin") return "bunny,gh,ssh,pass,op,security,open";
+  if (os === "windows") return "bunny,gh,ssh,op";
+  return "bunny,gh,ssh,pass,op,xdg-open";
+}
+
 export async function buildReleaseArtifacts(
   options: BuildArtifactsOptions = {},
 ): Promise<BuiltArtifactsManifest> {
@@ -169,7 +182,7 @@ export async function buildReleaseArtifacts(
         "--allow-write",
         "--allow-env",
         "--allow-net=api.bunny.net,127.0.0.1",
-        "--allow-run=bunny,gh,ssh,pass,op,security,open,xdg-open",
+        `--allow-run=${compileAllowRunList(compileTarget)}`,
         "--include",
         `${outDir}/bunny-gitops.js`,
       ];

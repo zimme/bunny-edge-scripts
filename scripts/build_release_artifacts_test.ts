@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildReleaseArtifacts,
+  compileAllowRunList,
   RELEASE_TARGETS,
   targetBinaryName,
   verifyCoreBundle,
@@ -66,6 +67,18 @@ Deno.test("RELEASE_TARGETS and targetBinaryName match installer expectations", (
   assert.equal(
     targetBinaryName("x86_64-pc-windows-msvc"),
     "bunny-edge-scripts-x86_64-pc-windows-msvc.exe",
+  );
+  assert.equal(
+    compileAllowRunList("aarch64-apple-darwin"),
+    "bunny,gh,ssh,pass,op,security,open",
+  );
+  assert.equal(
+    compileAllowRunList("x86_64-unknown-linux-gnu"),
+    "bunny,gh,ssh,pass,op,xdg-open",
+  );
+  assert.equal(
+    compileAllowRunList("x86_64-pc-windows-msvc"),
+    "bunny,gh,ssh,op",
   );
 });
 

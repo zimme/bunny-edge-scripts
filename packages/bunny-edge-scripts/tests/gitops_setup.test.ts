@@ -4,6 +4,7 @@ import {
   applyDeploy,
   extractScriptBaseUrl,
   initialSetup,
+  parseGeoZones,
   planDeploy,
   provisionDdnsClient,
   updateGitOps,
@@ -167,6 +168,108 @@ Deno.test("extractScriptBaseUrl normalizes bare hosts, full URLs, and LinkedPull
     "https://edge-pz.b-cdn.net",
   );
   assert.equal(extractScriptBaseUrl({ Id: 4 }), null);
+});
+
+Deno.test("parseGeoZones validates codes and initialSetup hardens linked Pull Zones", async () => {
+  assert.equal(parseGeoZones(undefined), undefined);
+  assert.deepEqual(parseGeoZones("EU, us, eu"), ["eu", "us"]);
+  assert.throws(() => parseGeoZones(""), /geo-zones/);
+  assert.throws(() => parseGeoZones("eu,mars"), /Invalid geo-zone/);
+
+  const pzCalls: Array<{ method: string; path: string; body?: unknown }> = [];
+  let nextId = 300;
+  const transport: BunnyTransport = {
+    request<T>(method: string, path: string, body?: unknown): Promise<T> {
+      if (path.startsWith("/pullzone/")) {
+        pzCalls.push({ method, path, body });
+      }
+      if (method === "POST" && path === "/compute/script") {
+        const id = nextId++;
+        return Promise.resolve({
+          Id: id,
+          DefaultHostname: `https://script-${id}.bunny.run`,
+          LinkedPullZones: [{ Id: id + 1000 }],
+        } as T);
+      }
+      if (method === "GET" && path.startsWith("/pullzone/")) {
+        const pzId = path.split("/")[2];
+        return Promise.resolve({
+          Id: Number(pzId),
+          Hostnames: [
+            {
+              Value: `script-${pzId}.bunny.run`,
+              HasCertificate: true,
+              ForceSSL: false,
+            },
+            {
+              Value: `script-${pzId}.b-cdn.net`,
+              HasCertificate: true,
+              ForceSSL: true,
+            },
+            {
+              Value: "pending.example.com",
+              HasCertificate: false,
+              ForceSSL: false,
+            },
+          ],
+        } as T);
+      }
+      if (method === "POST" && path === "/apikey/scoped") {
+        return Promise.resolve({ Id: "k1", Key: "scoped-key-value" } as T);
+      }
+      return Promise.resolve(undefined as T);
+    },
+  };
+
+  await initialSetup({
+    manifest: {
+      schema_version: 1,
+      repo: "zimme/my-iac",
+      scripts: [{
+        name: "home-ddns",
+        script_id: null,
+        artifact: "ghcr.io/zimme/bunny-edge-scripts-ddns",
+        version: "1.0.0",
+        digest: `sha256:${"a".repeat(64)}`,
+        variables: { DDNS_ALLOWED_HOSTS: "home.example.com" },
+      }],
+    },
+    deployerCode: "// deployer",
+    geoZones: ["eu"],
+    skipWebhook: true,
+    transport,
+  });
+
+  const policyUpdates = pzCalls.filter(
+    (c) => c.method === "POST" && /^\/pullzone\/\d+$/.test(c.path),
+  );
+  assert.equal(policyUpdates.length, 2);
+  for (const call of policyUpdates) {
+    const body = call.body as Record<string, unknown>;
+    assert.equal(body.EnableTLS1, false);
+    assert.equal(body.EnableTLS1_1, false);
+    assert.equal(body.EnableSmartCache, false);
+    assert.equal(body.OriginRetries, 0);
+    assert.equal(body.EnableGeoZoneEU, true);
+    assert.equal(body.EnableGeoZoneUS, false);
+    assert.equal(body.EnableGeoZoneASIA, false);
+    assert.equal(body.EnableGeoZoneSA, false);
+    assert.equal(body.EnableGeoZoneAF, false);
+  }
+
+  const forceSslCalls = pzCalls.filter((c) => c.path.endsWith("/setForceSSL"));
+  assert.deepEqual(forceSslCalls, [
+    {
+      method: "POST",
+      path: "/pullzone/1300/setForceSSL",
+      body: { Hostname: "script-1300.bunny.run", ForceSSL: true },
+    },
+    {
+      method: "POST",
+      path: "/pullzone/1301/setForceSSL",
+      body: { Hostname: "script-1301.bunny.run", ForceSSL: true },
+    },
+  ]);
 });
 
 Deno.test("planDeploy and applyDeploy enforce exact plan_hash matching", async () => {

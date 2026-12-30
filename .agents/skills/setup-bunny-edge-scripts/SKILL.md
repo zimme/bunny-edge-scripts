@@ -36,8 +36,9 @@ curl -fsSL https://raw.githubusercontent.com/zimme/bunny-edge-scripts/main/scrip
 ```
 
 For `-rc.N` prereleases, set `BUNNY_EDGE_SCRIPTS_VERSION=<version>` (GitHub
-`/releases/latest` only resolves stable tags). 2. Ask **once** in a single
-compact confirmation with sensible defaults:
+`/releases/latest` only resolves stable tags).
+
+2. Ask **once** in a single compact confirmation with sensible defaults:
 
 - Target domain(s) / DNS zone(s) (`DDNS_ALLOWED_HOSTS`, `DDNS_ALLOWED_ZONES`,
   optional `DDNS_ZONE_IDS`, or explicit `--allow-all-hosts`).
@@ -55,15 +56,26 @@ compact confirmation with sensible defaults:
 4. With explicit user approval, run
    `--initial-setup --manifest ... --bunny-profile <profile> --json` (uses the
    embedded deployer bundle by default; optional `--deployer-bundle` overrides
-   it). For private repos, the CLI captures a read-only fine-grained GitHub
-   token via a one-shot local loopback browser form (`--no-browser` for headless
-   fallback). Return only the `SAFE AI HANDOFF` block.
-5. For each DDNS client, run `--provision-ddns-client` with the chosen fixed
+   it, and optional `--geo-zones eu,us` restricts Pull Zone regions). Linked
+   Pull Zones are hardened automatically (TLS 1.2+, caching/retries disabled,
+   and `ForceSSL: true` on certified hostnames). For private repos, the CLI
+   captures a read-only fine-grained GitHub token via a one-shot local loopback
+   browser form (`--no-browser` for headless fallback); remind the user to
+   switch **Repository access** to **Only select repositories**, choose
+   `<owner>/<repo>`, and grant `Contents: Read-only` because GitHub's URL cannot
+   pre-select a single repo. Return only the `SAFE AI HANDOFF` block.
+5. Record the assigned `script_id` in `bunny-edge-scripts.json`, commit, push
+   `main`, and push the initial CalVer tag so the GitOps deployer uploads script
+   code and variables before checking `/healthz`.
+6. For each DDNS client, run `--provision-ddns-client` with the chosen fixed
    sink. Never request or print client secrets, and never use arbitrary
    shell-command piping.
-6. Verify live `/healthz` after setup (if custom hostname TLS is still pending,
-   check `dig +short NS <domain>` and retry once if delegated), then end with a
-   concise 3-step handoff:
+7. Verify webhook delivery `200` and live `/healthz`. For custom hostnames on
+   Bunny DNS zones, prefer native `PZ` (`PullZone`) records over `CNAME`. If
+   custom hostname TLS is still pending, check `dig +short NS <domain>` and
+   retry once if delegated; do not retry `loadFreeCertificate` in a tight loop
+   on ACME errors (Let's Encrypt duplicate-cert limit: 5 per 168 hours). End
+   with a concise 3-step handoff:
    - Live endpoint URL and secret sink destination (never the secret value).
    - Ready-to-copy client config snippet referencing the delivered secret path.
    - Day-1+ GitOps summary (edit `bunny-edge-scripts.json`, merge PR, push a

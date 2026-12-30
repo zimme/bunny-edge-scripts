@@ -5,6 +5,7 @@ import { captureGitHubTokenViaLoopback } from "./github_token.ts";
 import {
   applyDeploy,
   initialSetup,
+  parseGeoZones,
   planDeploy,
   provisionDdnsClient,
   setGitHubToken,
@@ -28,7 +29,7 @@ Usage:
   bunny-edge-scripts --version [--json]
   bunny-edge-scripts --validate <bunny-edge-scripts.json> [--json]
   bunny-edge-scripts --scaffold <dir> --repo <owner/repo> [options]
-  bunny-edge-scripts --initial-setup --manifest <file> --bunny-profile <name> [--deployer-bundle <path>] [--public-repo] [--no-browser] [--skip-webhook] [--json]
+  bunny-edge-scripts --initial-setup --manifest <file> --bunny-profile <name> [--deployer-bundle <path>] [--geo-zones <list>] [--public-repo] [--no-browser] [--skip-webhook] [--json]
   bunny-edge-scripts --deploy <file> (--plan | --plan-hash <sha256:...>) --bunny-profile <name> [--json]
   bunny-edge-scripts --update-gitops --deployer-script-id <id> --bunny-profile <name> [--deployer-bundle <path>] [--json]
   bunny-edge-scripts --set-github-token --deployer-script-id <id> --bunny-profile <name> [--repo <owner/repo>] [--no-browser] [--json]
@@ -66,6 +67,7 @@ function parseFlags(args: string[]): {
     "--allowed-hosts",
     "--allowed-zones",
     "--zone-ids",
+    "--geo-zones",
     "--manifest",
     "--deploy",
     "--plan-hash",
@@ -216,6 +218,7 @@ export async function main(
       transport,
       deployerCode,
       githubReadToken,
+      geoZones: parseGeoZones(values.get("--geo-zones")),
       skipWebhook: flags.has("--skip-webhook"),
     });
     console.log(asJson ? JSON.stringify(result) : result.safeAiHandoff);

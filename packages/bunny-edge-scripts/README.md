@@ -8,10 +8,13 @@ declarative multi-script Bunny Edge Script IaC repositories.
 - `bunny-edge-scripts --version [--json]`
 - `bunny-edge-scripts --validate <bunny-edge-scripts.json> [--json]`
 - `bunny-edge-scripts --scaffold <dir> --repo <owner/repo> [--allowed-hosts <list>] [--allowed-zones <list>] [--zone-ids <ids>] [--allow-all-hosts] [--dry-run] [--force] [--yes]`
-- `bunny-edge-scripts --initial-setup --manifest <file> --bunny-profile <profile> [--deployer-bundle <path>] [--public-repo] [--no-browser] [--skip-webhook] [--json]`
-  (uses the embedded `bunny-gitops.js` bundle by default; for private repos,
-  captures a fine-grained read-only GitHub token via a one-shot local loopback
-  browser form unless `GITHUB_READ_TOKEN` is already set)
+- `bunny-edge-scripts --initial-setup --manifest <file> --bunny-profile <profile> [--deployer-bundle <path>] [--geo-zones <list>] [--public-repo] [--no-browser] [--skip-webhook] [--json]`
+  (uses the embedded `bunny-gitops.js` bundle by default; hardens each newly
+  created linked Pull Zone with `ForceSSL: true` on certified hostnames, TLS
+  1.2+, and caching/retries disabled; optional `--geo-zones` restricts regions
+  using `eu,us,asia,sa,af`; for private repos, captures a fine-grained read-only
+  GitHub token via a one-shot local loopback browser form unless
+  `GITHUB_READ_TOKEN` is already set)
 - `bunny-edge-scripts --deploy <file> (--plan | --plan-hash <sha256:...>) --bunny-profile <profile> [--json]`
   (converges non-secret variables and publishes via `api.bunny.net`; code and
   digest updates roll out via GitOps tags)

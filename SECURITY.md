@@ -37,6 +37,10 @@ secrets, or Bunny account details in public issues.
 ## Operational Guidance
 
 - Keep `GITOPS_SELF_SCRIPT_ID` distinct from `GITOPS_ALLOWED_SCRIPT_IDS`.
+- Keep `ForceSSL: true` enabled on every Bunny Edge Script linked Pull Zone
+  hostname that holds a certificate (`--initial-setup` sets this automatically).
+  Bunny's edge may forward `https:` in `request.url` even for unencrypted
+  visitor HTTP requests when `ForceSSL` is disabled.
 - Scope runtime DDNS keys via `DDNS_ZONE_IDS` (`DnsZone.Read`,
   `DnsZone.Update`).
 - Scope deployer keys to exact target `EdgeScript` IDs (`EdgeScript.Read`,

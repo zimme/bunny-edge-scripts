@@ -60,18 +60,28 @@ bunny-edge-scripts --validate <dir>/bunny-edge-scripts.json --json
    `.github/workflows/check.yml` with zero Bunny credentials).
 6. Stop for explicit approval, then run `--initial-setup` with
    `--manifest <dir>/bunny-edge-scripts.json` and `--bunny-profile <profile>`
-   (uses the embedded deployer bundle by default; add `--public-repo` when
-   public, or `--no-browser` for headless loopback token capture). Resume only
-   from the `SAFE AI HANDOFF` block.
-7. Run `--provision-ddns-client` with the chosen fixed sink for each DDNS
+   (optional `--geo-zones eu,us`, `--public-repo` when public, or `--no-browser`
+   for headless loopback token capture; linked Pull Zones are hardened
+   automatically with `ForceSSL: true` on certified hostnames). For private
+   repos, remind the user to switch **Repository access** to **Only select
+   repositories** and choose `<owner>/<repo>` (`Contents: Read-only`) on GitHub
+   because the URL cannot pre-select a single repo. Resume only from the
+   `SAFE AI HANDOFF` block.
+7. Record the assigned `script_id` in `bunny-edge-scripts.json`, commit, push
+   `main`, and push the initial CalVer tag so the GitOps deployer uploads script
+   code and variables before verifying `/healthz`.
+8. Run `--provision-ddns-client` with the chosen fixed sink for each DDNS
    client. Pass `--existing-clients-file <path>` to merge with prior clients;
    when omitted, `--provision-ddns-client` replaces `DDNS_CLIENTS` on Bunny with
    the single provisioned client. Report only
    `{ client, sink, destination, secretShown: false }`.
-8. Verify live `/healthz` (checking `dig +short NS <domain>` if custom hostname
-   TLS is pending) and return a 3-step handoff: live URL and secret sink
-   destination, client config snippet, and Day-1+ tag instructions.
-9. For Day-1+ code or digest updates, edit `bunny-edge-scripts.json`, open a PR,
-   merge, and push a CalVer (`YYYY.MM.DD` / `YYYY.MM.DD.N`) or SemVer tag. For
-   non-secret variable convergence via `api.bunny.net`, run `--deploy --plan`
-   and `--deploy --plan-hash <sha256:...>` after explicit approval.
+9. Verify webhook delivery `200` and live `/healthz`. For custom hostnames on
+   Bunny DNS zones, prefer native `PZ` (`PullZone`) records over `CNAME`. Do not
+   retry `loadFreeCertificate` in a tight loop on ACME errors (Let's Encrypt
+   duplicate-cert limit: 5 per 168 hours). Return a 3-step handoff: live URL and
+   secret sink destination, client config snippet, and Day-1+ tag instructions.
+10. For Day-1+ code or digest updates, edit `bunny-edge-scripts.json`, open a
+    PR, merge, and push a CalVer (`YYYY.MM.DD` / `YYYY.MM.DD.N`) or SemVer tag.
+    For non-secret variable convergence via `api.bunny.net`, run
+    `--deploy --plan` and `--deploy --plan-hash <sha256:...>` after explicit
+    approval.

@@ -48,6 +48,8 @@ Deno.test("captureGitHubTokenViaLoopback enforces origin, CSRF state, token form
   assert.equal(formRes.headers.get("cache-control"), "no-store");
   assert.equal(formRes.headers.get("x-frame-options"), "DENY");
   const html = await formRes.text();
+  assert.equal(html.includes("Only select repositories"), true);
+  assert.equal(html.includes("zimme/my-iac"), true);
   const stateMatch = html.match(/name="state" value="([0-9a-f]{64})"/);
   assert.ok(stateMatch, "expected hidden CSRF state field");
   const state = stateMatch[1];
@@ -102,5 +104,8 @@ Deno.test("captureGitHubTokenViaLoopback enforces origin, CSRF state, token form
 
   const captured = await tokenPromise;
   assert.equal(captured, validToken);
-  assert.equal(stderrChunks.join("").includes(validToken), false);
+  const stderrText = stderrChunks.join("");
+  assert.equal(stderrText.includes(validToken), false);
+  assert.equal(stderrText.includes("Only select repositories"), true);
+  assert.equal(stderrText.includes("zimme/my-iac"), true);
 });

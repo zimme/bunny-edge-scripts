@@ -186,12 +186,98 @@ async function upsertSecret(
   });
 }
 
+export type GeoZoneCode = "eu" | "us" | "asia" | "sa" | "af";
+
+const VALID_GEO_ZONES = new Set<GeoZoneCode>(["eu", "us", "asia", "sa", "af"]);
+
+/** Parses a comma-separated list of Bunny Pull Zone geo-zone codes (`eu,us,asia,sa,af`). */
+export function parseGeoZones(
+  raw: string | undefined,
+): GeoZoneCode[] | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error(
+      "geo-zones must be a non-empty comma-separated list from: eu, us, asia, sa, af.",
+    );
+  }
+  const zones: GeoZoneCode[] = [];
+  for (const part of trimmed.split(",")) {
+    const code = part.trim().toLowerCase() as GeoZoneCode;
+    if (!VALID_GEO_ZONES.has(code)) {
+      throw new Error(
+        `Invalid geo-zone "${part.trim()}"; expected one of: eu, us, asia, sa, af.`,
+      );
+    }
+    if (!zones.includes(code)) {
+      zones.push(code);
+    }
+  }
+  return zones;
+}
+
+interface PullZoneHostnameResponse {
+  Value?: string | null;
+  HasCertificate?: boolean;
+  ForceSSL?: boolean;
+}
+
+interface PullZoneResponse {
+  Id?: number;
+  Hostnames?: PullZoneHostnameResponse[] | null;
+}
+
+async function hardenLinkedPullZone(
+  transport: BunnyTransport,
+  pullZoneId: number,
+  geoZones?: GeoZoneCode[],
+): Promise<void> {
+  const policy: Record<string, unknown> = {
+    EnableTLS1: false,
+    EnableTLS1_1: false,
+    EnableSmartCache: false,
+    CacheErrorResponses: false,
+    OriginRetries: 0,
+    OriginRetryConnectionTimeout: false,
+    OriginRetry5XXResponses: false,
+    OriginRetryResponseTimeout: false,
+    CacheControlMaxAgeOverride: 0,
+    CacheControlPublicMaxAgeOverride: 0,
+    EnableCacheSlice: false,
+    IgnoreQueryStrings: false,
+  };
+  if (geoZones) {
+    const enabled = new Set(geoZones);
+    policy.EnableGeoZoneEU = enabled.has("eu");
+    policy.EnableGeoZoneUS = enabled.has("us");
+    policy.EnableGeoZoneASIA = enabled.has("asia");
+    policy.EnableGeoZoneSA = enabled.has("sa");
+    policy.EnableGeoZoneAF = enabled.has("af");
+  }
+  await transport.request("POST", `/pullzone/${pullZoneId}`, policy);
+  const details = await transport.request<PullZoneResponse>(
+    "GET",
+    `/pullzone/${pullZoneId}`,
+  );
+  for (const entry of details?.Hostnames ?? []) {
+    if (
+      entry?.Value && entry.HasCertificate === true && entry.ForceSSL !== true
+    ) {
+      await transport.request("POST", `/pullzone/${pullZoneId}/setForceSSL`, {
+        Hostname: entry.Value,
+        ForceSSL: true,
+      });
+    }
+  }
+}
+
 export async function initialSetup(options: {
   manifest: IacManifest;
   transport: BunnyTransport;
   deployerCode: string;
   deployerName?: string;
   githubReadToken?: string;
+  geoZones?: GeoZoneCode[];
   skipWebhook?: boolean;
   runCommand?: CommandRunner;
 }): Promise<InitialSetupResult> {
@@ -225,6 +311,13 @@ export async function initialSetup(options: {
       });
     } else {
       const created = await createEdgeScript(transport, spec.name, null);
+      const linkedPzId = created.LinkedPullZones?.[0]?.Id;
+      if (
+        typeof linkedPzId === "number" && Number.isSafeInteger(linkedPzId) &&
+        linkedPzId > 0
+      ) {
+        await hardenLinkedPullZone(transport, linkedPzId, options.geoZones);
+      }
       managedScripts.push({
         name: spec.name,
         script_id: created.Id,
@@ -240,6 +333,13 @@ export async function initialSetup(options: {
     deployerName,
     options.deployerCode,
   );
+  const deployerPzId = deployer.LinkedPullZones?.[0]?.Id;
+  if (
+    typeof deployerPzId === "number" && Number.isSafeInteger(deployerPzId) &&
+    deployerPzId > 0
+  ) {
+    await hardenLinkedPullZone(transport, deployerPzId, options.geoZones);
+  }
   const deployerHostname = extractScriptBaseUrl(deployer);
 
   const allowedIds = managedScripts.map((s) => s.script_id);
