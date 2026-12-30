@@ -28,10 +28,14 @@ Read root `AGENTS.md`, `.github/workflows/AGENTS.md`, and
    `pull_request` workflows, forbid `secrets.*`, `secrets: inherit`,
    `id-token: write`, and any `: write` permission other than
    `security-events: write`.
-7. **Release and Dev Container discipline**: Keep validation in a read-only
-   `prepare` job before the protected `release` environment, keep OIDC
-   publication separate from `contents: write` release creation, preserve SLSA
-   attestations, initialize Compose with `.devcontainer/initialize.sh`, and run
+7. **Build, release, and Dev Container discipline**: Build and upload immutable
+   `release-inputs-<sha>-<attempt>` artifacts only in `ci.yml` on `push` to
+   `main`. Keep `publish.yml` free of `deno build`/`compile`/`bundle`, verify
+   tag and CI artifacts in a read-only `prepare` job (`actions: read`, no
+   environment) before the protected `release` environment, gate every
+   `contents: write` job behind `environment: release`, keep OIDC publication
+   separate from `contents: write` release creation, preserve SLSA attestations,
+   initialize Compose with `.devcontainer/initialize.sh`, and run
    `.devcontainer/diagnose.sh` on failure.
 
 ## Verification

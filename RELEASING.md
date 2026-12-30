@@ -31,8 +31,14 @@ Both OCI artifacts and release assets receive SLSA build provenance via
    `packages/bunny-edge-scripts/src/version.ts`, and
    `examples/iac-repo/bunny-edge-scripts.json`, then runs `deno task validate`).
 3. Commit and merge the release commit to `main` (e.g.
-   `git commit -S -am "chore(release): 1.0.0"`).
-4. After merging:
+   `git commit -S -am "chore(release): 1.0.0"`), then wait for
+   `.github/workflows/ci.yml` on that exact `main` commit to succeed. Pushing to
+   `main` validates, builds all target binaries and bundles, writes `build.json`
+   via `deno task release:stage-inputs`, and uploads the immutable
+   `release-inputs-<sha>-<attempt>` Actions artifact for 30 days.
+4. Confirm the GitHub `release` environment requires human review and restricts
+   deployments to `*.*.0` and `*.*.0-rc.*` tags.
+5. After `CI` passes on `main`, tag and push:
 
 ```sh
 git fetch origin main
@@ -40,13 +46,18 @@ deno task release:tag 1.0.0
 git push origin 1.0.0
 ```
 
-5. Watch `.github/workflows/publish.yml`:
-   - `prepare` verifies tag shape, ComVer history, and manifest parity before
-     entering the protected `release` environment.
-   - `publish` runs full validation, builds bundles and CLI binaries, pushes OCI
-     artifacts via ORAS (`--skip-existing` for retry safety), and attaches SLSA
-     attestations.
-   - `github-release` creates the GitHub release with attached artifacts and
-     generated `CHANGELOG.md`.
-6. Never move or reuse a release tag. On partial failure, inspect GHCR and rerun
-   the failed job.
+6. Watch `.github/workflows/publish.yml` (promotes verified CI artifacts without
+   rebuilding):
+   - `prepare` verifies tag shape, ComVer history, manifest parity, and the
+     passing `main` CI artifact digest before requesting human review, posting a
+     summary to the workflow run.
+   - `publish` waits for human approval in the protected `release` environment,
+     re-verifies the exact same CI artifact ID and SHA-256 digest (rejecting any
+     change since preflight), publishes the already-built OCI artifacts via ORAS
+     (`--skip-existing` for retry safety), and attaches SLSA attestations.
+   - `github-release` creates the GitHub release with the verified assets,
+     `build.json`, `oci-digests.json`, and generated `CHANGELOG.md`.
+7. Never move or reuse a release tag. If `release-inputs` expired after 30 days,
+   rerun all jobs of `CI` for that `main` commit and wait for success before
+   rerunning `publish.yml`. On partial failure after assets are published,
+   inspect GHCR and rerun only the failed job.

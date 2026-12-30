@@ -18,7 +18,7 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,15 +36,34 @@ jobs:
       - name: Initialize Compose workspace
         run: sh .devcontainer/initialize.sh
 
-      - name: Validate in development container
+      - name: Validate and build in development container
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
           COMPOSE_BAKE: "false"
         with:
-          env: CI=true
+          env: |
+            CI=true
+            TMPDIR=/tmp
+            GITHUB_EVENT_NAME=${{ github.event_name }}
+            GITHUB_REF=${{ github.ref }}
+            GITHUB_SHA=${{ github.sha }}
+            GITHUB_RUN_ID=${{ github.run_id }}
+            GITHUB_RUN_ATTEMPT=${{ github.run_attempt }}
           push: never
-          runCmd: deno task validate
+          runCmd: >-
+            deno task validate && if [ "$GITHUB_EVENT_NAME" = "push" ] && [
+            "$GITHUB_REF" = "refs/heads/main" ]; then deno task build:targets &&
+            deno task release:stage-inputs; fi
+
+      - name: Upload tested release inputs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-inputs-${{ github.sha }}-${{ github.run_attempt }}
+          path: .release/artifacts/
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Diagnose Dev Container startup
         if: failure()

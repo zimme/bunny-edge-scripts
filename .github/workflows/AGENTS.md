@@ -23,9 +23,14 @@ workflow templates. It applies alongside the root
    `pull_request` workflows, forbid `secrets.*` / `secrets: inherit`, forbid
    `id-token: write`, and allow only read permissions (except
    `security-events: write` when uploading SARIF).
-7. **Deployment and release separation**: Keep `publish.yml` triggered only by
-   `*.*.*` tags, validate before entering the protected `release` environment,
-   and keep OIDC publication separate from `contents: write` release creation.
+7. **Build, deployment, and release separation**: Build and stage immutable
+   `release-inputs-<sha>-<attempt>` artifacts only in `ci.yml` on `push` to
+   `main`. Keep `publish.yml` triggered only by `*.*.*` tags, verify tag and CI
+   artifacts in a read-only `prepare` job (`actions: read`, no environment)
+   before entering the protected `release` environment, promote verified CI
+   artifacts without rebuilding, gate every `contents: write` job behind the
+   protected `release` environment, and keep OIDC publication separate from
+   `contents: write` release creation.
 
 ## Verification
 

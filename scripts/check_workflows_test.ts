@@ -198,6 +198,7 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     steps:
       - run: echo ok
@@ -206,6 +207,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     permissions:
+      actions: read
       contents: read
       id-token: write
       packages: write
@@ -247,8 +249,8 @@ jobs:
   );
 
   const badPrepareWrite = validPublish.replace(
-    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read",
-    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write",
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      contents: read",
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      contents: write",
   );
   assertEquals(
     checkWorkflowContent("publish.yml", badPrepareWrite).some((v) =>
@@ -257,9 +259,20 @@ jobs:
     true,
   );
 
+  const badPrepareNoActionsRead = validPublish.replace(
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      contents: read",
+    "  prepare:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read",
+  );
+  assertEquals(
+    checkWorkflowContent("publish.yml", badPrepareNoActionsRead).some((v) =>
+      v.includes("prepare job must declare actions: read")
+    ),
+    true,
+  );
+
   const combinedPerms = validPublish.replace(
-    "    permissions:\n      contents: read\n      id-token: write\n      packages: write",
-    "    permissions:\n      contents: write\n      id-token: write\n      packages: write",
+    "    permissions:\n      actions: read\n      contents: read\n      id-token: write\n      packages: write",
+    "    permissions:\n      actions: read\n      contents: write\n      id-token: write\n      packages: write",
   );
   assertEquals(
     checkWorkflowContent("publish.yml", combinedPerms).some((v) =>
@@ -267,6 +280,44 @@ jobs:
     ),
     true,
   );
+
+  const unprotectedRelease = validPublish.replace("    needs: publish\n", "");
+  assertEquals(
+    checkWorkflowContent("publish.yml", unprotectedRelease).some((v) =>
+      v.includes("must declare or depend on environment: release")
+    ),
+    true,
+  );
+
+  for (
+    const cmd of [
+      "deno task build",
+      "deno task build:targets",
+      "deno compile src/main.ts",
+      "deno bundle src/main.ts",
+    ]
+  ) {
+    const rebuildRun = validPublish.replace("echo publish", cmd);
+    assertEquals(
+      checkWorkflowContent("publish.yml", rebuildRun).some((v) =>
+        v.includes("instead of running deno build/compile/bundle")
+      ),
+      true,
+      `expected rebuild rejection for run: ${cmd}`,
+    );
+
+    const rebuildRunCmd = validPublish.replace(
+      "      - run: echo publish",
+      `      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450\n        with:\n          runCmd: ${cmd}`,
+    );
+    assertEquals(
+      checkWorkflowContent("publish.yml", rebuildRunCmd).some((v) =>
+        v.includes("instead of running deno build/compile/bundle")
+      ),
+      true,
+      `expected rebuild rejection for runCmd: ${cmd}`,
+    );
+  }
 
   const missingNeedsPrepare = validPublish.replace("    needs: prepare\n", "");
   assertEquals(

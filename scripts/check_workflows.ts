@@ -464,12 +464,73 @@ function checkPublishWorkflowInvariants(
         `${filePath}: publish workflow prepare job must not request write permissions`,
       );
     }
+    if (!isRecord(preparePerms) || preparePerms.actions !== "read") {
+      violations.push(
+        `${filePath}: publish workflow prepare job must declare actions: read`,
+      );
+    }
   }
+
+  const getEnvName = (jobValue: Record<string, unknown>): string | undefined =>
+    typeof jobValue.environment === "string"
+      ? jobValue.environment
+      : isRecord(jobValue.environment) &&
+          typeof jobValue.environment.name === "string"
+      ? jobValue.environment.name
+      : undefined;
+
+  const dependsOnReleaseEnv = (
+    jobId: string,
+    visited = new Set<string>(),
+  ): boolean => {
+    if (visited.has(jobId)) {
+      return false;
+    }
+    visited.add(jobId);
+    const jobValue = jobs[jobId];
+    if (!isRecord(jobValue)) {
+      return false;
+    }
+    if (getEnvName(jobValue) === "release") {
+      return true;
+    }
+    const needs = typeof jobValue.needs === "string"
+      ? [jobValue.needs]
+      : Array.isArray(jobValue.needs)
+      ? jobValue.needs.filter((item): item is string =>
+        typeof item === "string"
+      )
+      : [];
+    return needs.some((dep) => dependsOnReleaseEnv(dep, visited));
+  };
+
+  const PUBLISH_REBUILD_RE =
+    /\bdeno\s+(?:task\s+build(?::targets)?|compile|bundle)\b/;
 
   const topPerms = isRecord(doc.permissions) ? doc.permissions : {};
   for (const [jobId, jobValue] of Object.entries(jobs)) {
     if (!isRecord(jobValue)) {
       continue;
+    }
+    if (Array.isArray(jobValue.steps)) {
+      for (const step of jobValue.steps) {
+        if (!isRecord(step)) {
+          continue;
+        }
+        const runCmd = typeof step.run === "string" ? step.run : "";
+        const withRunCmd = isRecord(step.with) &&
+            typeof step.with.runCmd === "string"
+          ? step.with.runCmd
+          : "";
+        if (
+          PUBLISH_REBUILD_RE.test(runCmd) ||
+          PUBLISH_REBUILD_RE.test(withRunCmd)
+        ) {
+          violations.push(
+            `${filePath}: publish workflow job '${jobId}' must promote verified CI artifacts instead of running deno build/compile/bundle`,
+          );
+        }
+      }
     }
     const effective = "permissions" in jobValue
       ? jobValue.permissions
@@ -491,6 +552,11 @@ function checkPublishWorkflowInvariants(
         `${filePath}: publish workflow job '${jobId}' must separate OIDC publish (id-token/packages: write) from contents: write`,
       );
     }
+    if (hasContentsWrite && !dependsOnReleaseEnv(jobId)) {
+      violations.push(
+        `${filePath}: publish workflow contents: write job '${jobId}' must declare or depend on environment: release`,
+      );
+    }
     if (hasOidcOrPackagesWrite) {
       const needsPrepare = jobValue.needs === "prepare" ||
         (Array.isArray(jobValue.needs) && jobValue.needs.includes("prepare"));
@@ -499,13 +565,7 @@ function checkPublishWorkflowInvariants(
           `${filePath}: publish workflow OIDC/packages write job '${jobId}' must declare needs: prepare`,
         );
       }
-      const envName = typeof jobValue.environment === "string"
-        ? jobValue.environment
-        : isRecord(jobValue.environment) &&
-            typeof jobValue.environment.name === "string"
-        ? jobValue.environment.name
-        : undefined;
-      if (envName !== "release") {
+      if (getEnvName(jobValue) !== "release") {
         violations.push(
           `${filePath}: publish workflow OIDC/packages write job '${jobId}' must declare environment: release`,
         );

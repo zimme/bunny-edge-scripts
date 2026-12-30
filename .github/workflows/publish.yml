@@ -13,12 +13,16 @@ concurrency:
 
 jobs:
   prepare:
-    name: Verify release tag and version
+    name: Verify release tag and CI artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
       packages: read
+    outputs:
+      ci_run: ${{ steps.inputs.outputs.ci_run }}
+      artifacts_json: ${{ steps.inputs.outputs.artifacts_json }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +40,7 @@ jobs:
       - name: Initialize Compose workspace
         run: sh .devcontainer/initialize.sh
 
-      - name: Verify release tag in development container
+      - name: Verify release tag and CI artifacts in development container
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
@@ -47,21 +51,49 @@ jobs:
             TMPDIR=/tmp
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
+            GITHUB_REPOSITORY_ID=${{ github.repository_id }}
+            GITHUB_SHA=${{ github.sha }}
             RELEASE_TAG=${{ github.ref_name }}
           push: never
-          runCmd: deno task release:check
+          runCmd: >-
+            deno task release:check && deno task release:fetch-inputs
+            --result-file .release/preflight.json
+
+      - name: Record verified CI artifact selection
+        id: inputs
+        run: |
+          ci_run="$(jq -er '.ci_run' .release/preflight.json)"
+          artifacts_json="$(jq -ecS '.artifacts' .release/preflight.json)"
+          {
+            echo "ci_run=$ci_run"
+            echo "artifacts_json=$artifacts_json"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Summarize release inputs for review
+        env:
+          TAG: ${{ github.ref_name }}
+          CI_RUN: ${{ steps.inputs.outputs.ci_run }}
+          ARTIFACTS_JSON: ${{ steps.inputs.outputs.artifacts_json }}
+        run: |
+          {
+            printf '### Release %s\n\n' "$TAG"
+            printf 'Commit `%s` passed [main CI](%s/%s/actions/runs/%s).\n\n' \
+              "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CI_RUN"
+            printf 'Verified CI artifacts:\n```json\n%s\n```\n' "$ARTIFACTS_JSON"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose Dev Container startup
         if: failure()
         run: bash .devcontainer/diagnose.sh
 
   publish:
-    name: Validate, attest, and publish OCI artifacts
+    name: Publish OCI artifacts and attest provenance
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
     permissions:
+      actions: read
       contents: read
       id-token: write
       packages: write
@@ -83,7 +115,15 @@ jobs:
       - name: Initialize Compose workspace
         run: sh .devcontainer/initialize.sh
 
-      - name: Validate, build, and publish OCI artifacts in development container
+      - name: Stage expected CI artifact selection
+        env:
+          EXPECTED_ARTIFACTS_JSON: ${{ needs.prepare.outputs.artifacts_json }}
+        run: |
+          rm -rf .release/artifacts
+          mkdir -p .release
+          printf '%s\n' "$EXPECTED_ARTIFACTS_JSON" > .release/expected-artifacts.json
+
+      - name: Promote verified CI artifacts and publish OCI packages
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         env:
           TMPDIR: ${{ github.workspace }}/.devcontainer/.tmp
@@ -95,15 +135,17 @@ jobs:
             GITHUB_ACTOR=${{ github.actor }}
             GH_TOKEN=${{ github.token }}
             GITHUB_REPOSITORY=${{ github.repository }}
+            GITHUB_REPOSITORY_ID=${{ github.repository_id }}
+            GITHUB_SHA=${{ github.sha }}
             RELEASE_TAG=${{ github.ref_name }}
           push: never
           # cspell:ignore mktemp
           runCmd: >-
-            deno task release:check && deno task validate && deno task
-            build:targets && DOCKER_CONFIG="$(mktemp -d)" && export
-            DOCKER_CONFIG && trap 'rm -rf "$DOCKER_CONFIG"' EXIT && printf '%s'
-            "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-            && deno task publish:oci
+            deno task release:check && deno task release:fetch-inputs --out
+            .release/artifacts --expected-file .release/expected-artifacts.json
+            && DOCKER_CONFIG="$(mktemp -d)" && export DOCKER_CONFIG && trap 'rm
+            -rf "$DOCKER_CONFIG"' EXIT && printf '%s' "$GH_TOKEN" | oras login
+            ghcr.io -u "$GITHUB_ACTOR" --password-stdin && deno task publish:oci
 
       - name: Extract published OCI digests
         id: oci
@@ -151,6 +193,9 @@ jobs:
             .release/artifacts/bunny-edge-scripts-aarch64-apple-darwin
             .release/artifacts/bunny-edge-scripts-x86_64-pc-windows-msvc.exe
             .release/artifacts/SHA256SUMS
+            .release/artifacts/artifacts.json
+            .release/artifacts/build.json
+            .release/artifacts/oci-digests.json
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
